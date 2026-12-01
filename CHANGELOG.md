@@ -3,6 +3,23 @@
 Notable changes, newest first. Versions follow [semver](https://semver.org),
 with the usual pre-1.0 caveat that the minor number carries breaking changes.
 
+## Unreleased
+
+### Changed
+
+- **Completion matches words inside names, ignoring case.** `lowpass` now
+  offers `BLowPass` and `BLowPass4`, `noise` offers `LFNoise0` and
+  `WhiteNoise`, and `sinosc` offers `SinOsc`. Before, an item had to start
+  with exactly what was typed, so nothing came up unless the user already knew
+  the first letter and its case. Clients filter and rank fuzzily, but only
+  among the items they are sent, so a stricter filter here hid them for good.
+  Matching starts at a word of a camelCase name, not anywhere in it, so `p`
+  still offers `play` but not `stop`. When results are cut at the limit, the
+  best matches are kept: prefix matches first.
+
+  A lowercase word also offers class names. It lexes as an identifier, but a
+  class is usually what someone typing `lowpass` is looking for.
+
 ## [0.13.0] — 2026-10-03
 
 ### Added

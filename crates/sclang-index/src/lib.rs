@@ -231,6 +231,11 @@ impl SymbolIndex {
             .collect()
     }
 
+    /// Every distinct method name, in order.
+    pub fn method_names(&self) -> impl Iterator<Item = &str> {
+        self.by_name.keys().map(String::as_str)
+    }
+
     /// Distinct method names beginning with `prefix`, for completing a
     /// selector when the receiver is unknown.
     pub fn method_names_with_prefix(&self, prefix: &str) -> Vec<&str> {
