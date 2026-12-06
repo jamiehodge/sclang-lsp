@@ -177,7 +177,7 @@ impl Server {
             s.methods,
             s.occurrences,
             if s.unreadable > 0 {
-                format!(" ({} not valid UTF-8, skipped)", s.unreadable)
+                format!(" ({} unreadable, skipped)", s.unreadable)
             } else {
                 String::new()
             },
@@ -503,10 +503,7 @@ impl Server {
         };
 
         let path = self.help_dir.join(&page.relative);
-        let written = path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&path, &page.text));
+        let written = crate::files::write_private(&path, &page.text);
         if let Err(e) = written {
             self.show_message(
                 MessageType::ERROR,
@@ -575,7 +572,7 @@ impl Server {
                     // Fall back to what is on disk, so closing a buffer does
                     // not remove its class from the index.
                     let path = uri_to_path(&uri);
-                    match std::fs::read_to_string(&path) {
+                    match crate::files::read_to_string(&path) {
                         Ok(text) => {
                             self.index.index_file(&path, &text);
                             self.references.index_file(&path, &text);
@@ -680,7 +677,7 @@ impl Server {
         // Dropping what was recorded is right for all of them: the alternative
         // is keeping symbols for a file that no longer says what they claim.
         let source = (change != FileChangeType::DELETED)
-            .then(|| std::fs::read_to_string(&path).ok())
+            .then(|| crate::files::read_to_string(&path).ok())
             .flatten();
 
         match source {
@@ -709,7 +706,7 @@ impl Server {
             return;
         };
         let source = (change != FileChangeType::DELETED)
-            .then(|| std::fs::read(path).ok())
+            .then(|| crate::files::read(path).ok())
             .flatten();
         let help = self.index.help_mut();
         match source {

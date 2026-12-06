@@ -129,7 +129,7 @@ pub fn page(index: &SymbolIndex, target: &Target) -> Option<Page> {
 
     let mut any = false;
     for (path, addition) in files {
-        let Ok(bytes) = std::fs::read(path) else {
+        let Ok(bytes) = crate::files::read(path) else {
             continue;
         };
         let mode = if addition { Mode::Partial } else { Mode::Full };

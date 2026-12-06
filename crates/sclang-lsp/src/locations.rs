@@ -52,7 +52,7 @@ impl<'a> Resolver<'a> {
             });
         }
 
-        let text = std::fs::read_to_string(file).ok()?;
+        let text = crate::files::read_to_string(file).ok()?;
         let index = LineIndex::new(&text);
         Some(Location {
             uri,
@@ -119,7 +119,7 @@ impl<'a> Resolver<'a> {
             }
 
             let entry = cached.entry(file).or_insert_with(|| {
-                let text = std::fs::read_to_string(file).ok()?;
+                let text = crate::files::read_to_string(file).ok()?;
                 let index = LineIndex::new(&text);
                 Some((text, index))
             });

@@ -19,8 +19,10 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct IndexStats {
     pub files: usize,
-    /// Files that could not be read as UTF-8. Two in the stock class library
-    /// are Latin-1 from the 2000s; they are skipped rather than guessed at.
+    /// Files that could not be read: not UTF-8, larger than
+    /// [`crate::files::MAX_BYTES`], or not a regular file. Two in the stock
+    /// class library are Latin-1 from the 2000s; they are skipped rather than
+    /// guessed at.
     pub unreadable: usize,
     pub classes: usize,
     pub methods: usize,
@@ -81,7 +83,7 @@ impl Roots {
 /// but the open files to go on.
 pub fn default_roots() -> Roots {
     let conf = sclang_conf_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|path| crate::files::read_to_string(&path).ok())
         .map(|text| parse_conf(&text))
         .unwrap_or_default();
 
@@ -171,9 +173,30 @@ pub fn help_cache_dir() -> PathBuf {
             .filter(|p| p.is_absolute())
             .or_else(|| home().map(|h| h.join(".cache")))
     };
-    base.unwrap_or_else(std::env::temp_dir)
-        .join("sclang-lsp")
-        .join("help")
+    match base {
+        Some(base) => base.join("sclang-lsp").join("help"),
+        // No home directory to cache under. The shared temporary directory is
+        // the last resort, and a fixed name there could be made ahead of time
+        // by another user, who could then rewrite pages after they are
+        // written and before they are evaluated. So: a new directory with a
+        // name nobody could guess, made here and private to this user.
+        None => private_temp_dir().unwrap_or_else(|| std::env::temp_dir().join("sclang-lsp-help")),
+    }
+}
+
+fn private_temp_dir() -> Option<PathBuf> {
+    use std::hash::{BuildHasher, RandomState};
+    for _ in 0..16 {
+        let token = RandomState::new().hash_one(std::process::id());
+        let dir = std::env::temp_dir().join(format!("sclang-lsp-help-{token:016x}"));
+        // Not recursive: creating the last component must fail if it exists.
+        let mut builder = crate::files::private_dir_builder();
+        builder.recursive(false);
+        if builder.create(&dir).is_ok() {
+            return Some(dir);
+        }
+    }
+    None
 }
 
 /// Where sclang keeps `sclang_conf.yaml`.
@@ -443,7 +466,7 @@ pub fn build_index(roots: &Roots) -> (SymbolIndex, ReferenceIndex, IndexStats) {
 
     for root in &roots.include {
         for path in collect_sc_files(root, roots) {
-            match std::fs::read_to_string(&path) {
+            match crate::files::read_to_string(&path) {
                 Ok(source) => {
                     index.index_file(&path, &source);
                     references.index_file(&path, &source);
@@ -458,7 +481,7 @@ pub fn build_index(roots: &Roots) -> (SymbolIndex, ReferenceIndex, IndexStats) {
         for path in collect_class_help(&help_source) {
             // Bytes, not a string: help files predate any agreement on
             // encoding, and upstream's parser does not care either.
-            let Ok(source) = std::fs::read(&path) else {
+            let Ok(source) = crate::files::read(&path) else {
                 continue;
             };
             match index.help_mut().index_file(&help_source, &path, &source) {

@@ -8,6 +8,7 @@ pub mod analysis;
 pub mod docs;
 pub mod documents;
 pub mod features;
+pub mod files;
 pub mod line_index;
 pub mod locations;
 pub mod references;
