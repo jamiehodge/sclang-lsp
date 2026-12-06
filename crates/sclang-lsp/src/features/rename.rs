@@ -171,7 +171,14 @@ pub fn rename(
                     OccurrenceKind::Class | OccurrenceKind::ClassDefinition
                 )
             });
-            let locations = resolver.at_many(found.into_iter().map(|(p, o)| (p, o.range.clone())));
+            let locations = resolver
+                .at_many_holding(found.into_iter().map(|(p, o)| (p, o.range.clone())), &name)
+                .map_err(|file| {
+                    format!(
+                        "{} has changed since it was indexed; save it or reopen it, then rename again",
+                        file.display()
+                    )
+                })?;
             if locations.is_empty() {
                 return Err(format!("found no uses of `{name}` to rename"));
             }
@@ -259,6 +266,17 @@ mod tests {
     /// those byte ranges to line and column means reading them — so the
     /// fixture is a real file rather than a path that merely looks like one.
     fn try_rename(source: &str, cursor: &str, new_name: &str) -> Result<WorkspaceEdit, String> {
+        rename_with_disk(source, source, cursor, new_name)
+    }
+
+    /// As [`try_rename`], with the file on disk holding `disk` rather than
+    /// the `source` it was indexed from: changed since, with no watch event.
+    fn rename_with_disk(
+        source: &str,
+        disk: &str,
+        cursor: &str,
+        new_name: &str,
+    ) -> Result<WorkspaceEdit, String> {
         let dir = std::env::temp_dir().join(format!(
             "sclang-lsp-rename-{}-{:?}",
             std::process::id(),
@@ -266,7 +284,7 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("lib.sc");
-        std::fs::write(&file, source).unwrap();
+        std::fs::write(&file, disk).unwrap();
 
         let mut index = SymbolIndex::default();
         let mut refs = ReferenceIndex::default();
@@ -319,6 +337,19 @@ mod tests {
         .unwrap();
         // The definition, the superclass mention, and the receiver.
         assert_eq!(edit_count(&edit), 3);
+    }
+
+    #[test]
+    fn refuses_to_rename_over_a_file_changed_since_indexing() {
+        // The same length, so every indexed range is in bounds, but the
+        // bytes under them are no longer `Foo`.
+        let indexed = "Foo : Object { }\nBar : Foo { m { ^Foo.new } }";
+        let on_disk = "Qux : Object { }\nBar : Qux { m { ^Qux.new } }";
+        let error = rename_with_disk(indexed, on_disk, "Foo :", "Baz").unwrap_err();
+        assert!(
+            error.contains("has changed since it was indexed"),
+            "{error}"
+        );
     }
 
     #[test]

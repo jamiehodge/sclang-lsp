@@ -112,7 +112,18 @@ pub struct Parser<'a> {
     errors: Vec<SyntaxError>,
     /// Guards against a grammar bug spinning forever without consuming input.
     fuel: u32,
+    /// How many expressions deep the parser is. See [`MAX_DEPTH`].
+    depth: u32,
 }
+
+/// The deepest expressions nest before the rest is skipped as an error.
+///
+/// The grammar is recursive descent, so every level of `(`, `[`, `{`, `=` or
+/// unary `-` is several stack frames, and a file of a few thousand `(` would
+/// otherwise overflow the stack and abort the server, on every start if the
+/// file is in an indexed directory. Real code nests a few dozen deep at most;
+/// sclang's own parser gives up well before stack exhaustion, too.
+pub const MAX_DEPTH: u32 = 128;
 
 impl<'a> Parser<'a> {
     pub fn new(source: &'a str, all_tokens: &[Token]) -> Self {
@@ -127,6 +138,7 @@ impl<'a> Parser<'a> {
             events: Vec::new(),
             errors: Vec::new(),
             fuel: 256,
+            depth: 0,
         }
     }
 
@@ -275,6 +287,29 @@ impl<'a> Parser<'a> {
         }
         m.complete(self, SyntaxKind::ErrorNode);
         true
+    }
+
+    /// Enter one level of expression nesting, or return false at the limit.
+    /// Every `true` must be paired with [`Parser::leave`].
+    pub fn enter(&mut self) -> bool {
+        if self.depth >= MAX_DEPTH {
+            return false;
+        }
+        self.depth += 1;
+        true
+    }
+
+    pub fn leave(&mut self) {
+        self.depth -= 1;
+    }
+
+    /// At the nesting limit: report it once, and skip everything to the
+    /// closing bracket of the construct the parser is in, without recursing.
+    pub fn skip_too_deep(&mut self) {
+        self.error(format!("expressions nested more than {MAX_DEPTH} deep"));
+        // Nothing is skipped when the cursor is already on a closer; that
+        // belongs to the construct that opened it.
+        self.recover_until(&[]);
     }
 
     /// Detect a grammar function that is looping without consuming input.

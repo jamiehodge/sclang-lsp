@@ -27,8 +27,33 @@ env:
 # the release's tag.
 
 jobs:
+  # A tag that does not match Cargo.toml would publish one version under
+  # another's name, and the VS Code extension pins servers by tag.
+  version:
+    name: check the version
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag matches Cargo.toml
+        run: |
+          VERSION="v$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq -r '.packages[] | select(.name == "sclang-lsp") | .version')"
+          if [ "$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match Cargo.toml ($VERSION)" >&2
+            exit 1
+          fi
+
   build:
     name: ${{ matrix.target }}
+    needs: version
+    # Runs for a manual dispatch too, where the version check is skipped.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
@@ -51,11 +76,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # The version CI lints and tests with, rather than whatever `stable` is
+      # on the day, so a release is built by a compiler that has been tried.
       - name: Toolchain
         shell: bash
         run: |
-          rustup toolchain install stable --profile minimal --target "$TARGET" --no-self-update
-          rustup default stable
+          rustup toolchain install 1.98 --profile minimal --target "$TARGET" --no-self-update
+          rustup default 1.98
 
       # Pure Rust with no C dependencies and no build script, so cross
       # compiling needs nothing but a linker. Not linking `sc_lexer` is what

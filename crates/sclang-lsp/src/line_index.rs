@@ -125,14 +125,19 @@ impl LineIndex {
         let line = self.line(offset);
 
         let (start, end) = self.line_bounds(text, line);
-        let stop = offset.min(end);
+        // An offset from the index can be stale: taken from a version of the
+        // file that has since changed on disk, and now in the middle of a
+        // character. Count up to the character it falls in, rather than
+        // panicking on a slice that is not a `str`.
+        let mut stop = offset.min(end);
+        while stop > start && !text.is_char_boundary(stop as usize) {
+            stop -= 1;
+        }
         let character = if enc == PositionEncoding::Utf8 {
             stop - start
         } else {
-            text[start as usize..stop as usize]
-                .chars()
-                .map(|c| enc.width(c))
-                .sum()
+            text.get(start as usize..stop as usize)
+                .map_or(0, |s| s.chars().map(|c| enc.width(c)).sum())
         };
 
         Position { line, character }
@@ -163,6 +168,27 @@ mod tests {
                 index.offset(text, pos, enc),
                 offset,
                 "roundtrip failed at {offset} in {text:?} ({enc:?})"
+            );
+        }
+    }
+
+    #[test]
+    fn an_offset_inside_a_character_counts_up_to_that_character() {
+        // A stale index offset can land inside a multi-byte character. It is
+        // answered with the character it falls in, not a panic.
+        let text = "é = 1;\nFoo { }";
+        let index = LineIndex::new(text);
+        for enc in [
+            PositionEncoding::Utf8,
+            PositionEncoding::Utf16,
+            PositionEncoding::Utf32,
+        ] {
+            assert_eq!(
+                index.position(text, 1, enc),
+                Position {
+                    line: 0,
+                    character: 0
+                }
             );
         }
     }

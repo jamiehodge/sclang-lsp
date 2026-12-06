@@ -28,6 +28,7 @@ pub(crate) fn parse(src: &[u8], tokens: &[Token], mode: Mode) -> Result<RawNode>
         tokens,
         pos: 0,
         method_type: Id::Method,
+        depth: 0,
     };
     let doc = p.document(mode)?;
     p.expect(Tok::End)?;
@@ -41,7 +42,15 @@ struct Parser<'a> {
     /// The global `method_type`: which kind of node `method::` makes, set by
     /// the most recent section tag and never reset by anything else.
     method_type: Id,
+    /// How many bodies deep the parser is. See [`MAX_DEPTH`].
+    depth: u32,
 }
+
+/// The deepest bodies nest (a list in a note in a table cell, …) before the
+/// page is rejected. Each level is a few stack frames, and a help file of
+/// nested `list::` tags would otherwise overflow the stack while the class
+/// library is indexed. Real pages nest three or four deep.
+const MAX_DEPTH: u32 = 64;
 
 impl Parser<'_> {
     fn peek(&self) -> Tok {
@@ -455,6 +464,16 @@ impl Parser<'_> {
         if !self.at_body() {
             return Err(self.unexpected());
         }
+        if self.depth >= MAX_DEPTH {
+            return Err(self.error("tags nested too deeply"));
+        }
+        self.depth += 1;
+        let out = self.body_elements();
+        self.depth -= 1;
+        out
+    }
+
+    fn body_elements(&mut self) -> Result<Vec<RawNode>> {
         let mut out = Vec::new();
         while self.at_body() {
             if self.at_prose() {

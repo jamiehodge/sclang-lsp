@@ -3,7 +3,30 @@
 Notable changes, newest first. Versions follow [semver](https://semver.org),
 with the usual pre-1.0 caveat that the minor number carries breaking changes.
 
-## Unreleased
+## [0.14.0] — 2026-12-06
+
+### Security
+
+Found by a review ahead of the first store release. None needs more than
+opening a folder that holds a crafted file.
+
+- **Deeply nested code no longer crashes the server.** A few thousand `(`
+  in one file, or nested `list::` tags in a help page, overflowed the stack,
+  which aborts the process; in an indexed folder, it did so on every start.
+  Expressions now nest at most 128 deep and help pages 64.
+- **A file changed on disk since indexing no longer crashes it.** An index
+  offset could land inside a character, and converting it panicked. Rename,
+  which edits, now refuses rather than rewrite bytes that have moved.
+- **Help-file links can't inject other links.** A `>` in a URL ended the
+  link and let the rest add another, such as `command:`. Only `http` and
+  `https` links are links now, with their URLs encoded.
+- **Indexing reads only regular files, up to 8 MiB.** A symlink to
+  `/dev/zero` exhausted memory, and one to `/proc/self/fd/0` read the
+  server's own input.
+- **Help pages are written privately**, under a fresh name and renamed into
+  place, so a planted symlink is replaced rather than followed.
+- **An absurd `tabSize` is capped** at 16, where `u32::MAX` aborted the
+  server.
 
 ### Added
 
@@ -732,6 +755,10 @@ First release.
   `sc_lexer`, symbol-for-symbol against the compiled class library, and
   selector-for-selector against a patched sclang's parse dump.
 
+[0.14.0]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.14.0
+[0.13.0]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.13.0
+[0.12.1]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.12.1
+[0.12.0]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.12.0
 [0.11.0]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.11.0
 [0.10.0]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.10.0
 [0.9.0]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.9.0

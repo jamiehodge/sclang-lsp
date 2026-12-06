@@ -103,9 +103,9 @@ pub fn leading_whitespace(line: &str, tab_size: u32) -> (u32, u32) {
         match c {
             // Advance to the next tab stop, which is not the same as adding
             // `tab_size` unless we are already standing on one.
-            '\t' if tab_size > 0 => columns = (columns / tab_size + 1) * tab_size,
+            '\t' if tab_size > 0 => columns = (columns / tab_size + 1).saturating_mul(tab_size),
             '\t' => {}
-            c if c.is_whitespace() => columns += 1,
+            c if c.is_whitespace() => columns = columns.saturating_add(1),
             _ => break,
         }
         bytes += c.len_utf8() as u32;
@@ -143,7 +143,7 @@ pub fn indent_columns(source: &str, parse: &Parse, style: IndentStyle) -> Vec<Op
     for (line, indent) in indents.iter().enumerate() {
         let target = match *indent {
             LineIndent::Root => Some(0),
-            LineIndent::Inside(m) => Some(resolved(&out, m, current) + style.level()),
+            LineIndent::Inside(m) => Some(resolved(&out, m, current).saturating_add(style.level())),
             LineIndent::Align(m) => Some(resolved(&out, m, current)),
             LineIndent::Follows(m) => {
                 let offset = current(line as u32).saturating_sub(current(m));
