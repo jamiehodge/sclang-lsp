@@ -69,6 +69,34 @@ impl<'a> Resolver<'a> {
         &self,
         items: impl IntoIterator<Item = (&'r Path, std::ops::Range<u32>)>,
     ) -> Vec<Location> {
+        self.resolve_many(items, None)
+            .unwrap_or_else(|_| unreachable!("nothing is checked"))
+    }
+
+    /// Like [`Resolver::at_many`], for ranges about to be edited: every one
+    /// must still hold `name` in the text as it is now, or the whole set is
+    /// refused with the file that has changed.
+    ///
+    /// The reference index is built from files as they were when they were
+    /// read. One changed on disk since, with no watch event to say so, would
+    /// otherwise have its edits land on whatever bytes are there now.
+    pub fn at_many_holding<'r>(
+        &self,
+        items: impl IntoIterator<Item = (&'r Path, std::ops::Range<u32>)>,
+        name: &str,
+    ) -> Result<Vec<Location>, std::path::PathBuf> {
+        self.resolve_many(items, Some(name))
+    }
+
+    fn resolve_many<'r>(
+        &self,
+        items: impl IntoIterator<Item = (&'r Path, std::ops::Range<u32>)>,
+        expect: Option<&str>,
+    ) -> Result<Vec<Location>, std::path::PathBuf> {
+        let holds = |text: &str, range: &std::ops::Range<u32>| {
+            expect
+                .is_none_or(|name| text.get(range.start as usize..range.end as usize) == Some(name))
+        };
         let mut cached: HashMap<&Path, Option<(String, LineIndex)>> = HashMap::new();
         let mut out = Vec::new();
 
@@ -80,6 +108,9 @@ impl<'a> Resolver<'a> {
             // An open buffer overrides the file, and its line index is already
             // built and maintained.
             if let Some(doc) = self.docs.get(&uri) {
+                if !holds(&doc.text, &range) {
+                    return Err(file.to_path_buf());
+                }
                 out.push(Location {
                     uri,
                     range: doc.line_index.range(&doc.text, range, self.enc),
@@ -93,6 +124,9 @@ impl<'a> Resolver<'a> {
                 Some((text, index))
             });
             if let Some((text, index)) = entry {
+                if !holds(text, &range) {
+                    return Err(file.to_path_buf());
+                }
                 out.push(Location {
                     uri,
                     range: index.range(text, range, self.enc),
@@ -100,6 +134,6 @@ impl<'a> Resolver<'a> {
             }
         }
 
-        out
+        Ok(out)
     }
 }
