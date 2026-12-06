@@ -17,8 +17,11 @@ No SuperCollider install is needed. The test suite is hermetic: every test that
 needs a class library builds one in a temp directory, so the platform defaults
 are never consulted.
 
-The VS Code extension lives in its own repository,
-[sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode).
+The VS Code extension has its own repository,
+[sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode), and its own guide to
+working on it. To try a change to the server in VS Code, clone that repository
+beside this one and don't fetch a server into it. The extension then runs the
+`target/release` or `target/debug` build it finds here.
 
 ## Before you open a pull request
 
@@ -52,9 +55,9 @@ build is held to a few rules. CI enforces the first three with
 - **Lockfiles are authoritative.** Cargo runs with `--locked`.
 - **Releases carry their provenance.** Every download is attested, and the
   server binary records its own dependency list. The VS Code extension bundles
-  a release only after checking that its provenance names `release.yml` here
-  and the release's tag, so renaming the workflow, or building a release any
-  other way, breaks the extension's next update.
+  a release only if its provenance names this repository's `release.yml` and
+  the release's tag. Rename the workflow, or build a release any other way,
+  and the extension can no longer take it.
 
 Dependabot proposes updates weekly and holds back anything published less than
 a week ago, which is when compromised releases are usually caught.

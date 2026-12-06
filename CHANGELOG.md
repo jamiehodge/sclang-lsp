@@ -17,11 +17,11 @@ with the usual pre-1.0 caveat that the minor number carries breaking changes.
 
 ### Changed
 
-- **The VS Code extension has its own repository**,
-  [sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode), and its
-  own release cycle. It bundles a release of this server, pinned by checksum
-  and checked against its provenance. Releases here no longer include `.vsix`
-  files.
+- **The VS Code extension moved to its own repository**,
+  [sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode), where it is
+  released on its own schedule. It bundles a release of this server, pinned
+  by checksum and checked against its provenance. Releases here no longer
+  include `.vsix` files.
 - **A harder build.** Workflow actions are pinned to commit SHAs, jobs hold
   only the permissions they use, release builds use no caches, Cargo builds
   with `--locked`, and CI checks the dependency

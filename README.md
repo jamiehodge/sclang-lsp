@@ -51,16 +51,17 @@ has moved.
 
 ## Install
 
-The server is a single binary. VS Code and Claude Code have packaged paths;
-everything else points at it directly.
+The server is a single binary. VS Code and Claude Code have packages that
+supply it; every other editor points at it directly.
 
 ### VS Code
 
-The extension lives in its own repository,
-[sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode), and
-bundles a release of this server, so there is nothing to configure.
-SuperCollider itself is needed only to run code. The extension adds evaluation
-and a post window too — see [its README](https://github.com/jamiehodge/sclang-lsp-vscode#readme).
+Install the **SuperCollider** extension from the Extensions view. It carries
+its own copy of the server, so there is nothing to configure, and it adds
+evaluation and a post window, for which you need SuperCollider itself. It is
+developed and released separately, in
+[sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode); its
+[README](https://github.com/jamiehodge/sclang-lsp-vscode#readme) covers the rest.
 
 > Disable any other SuperCollider extension first. Two extensions contributing
 > the `supercollider` language means two servers answering every request.
@@ -151,7 +152,7 @@ Helix indents from tree-sitter queries, and ships none for SuperCollider, so
 this is the only indentation it has for the language rather than a replacement
 for what it was already doing.
 
-Only the VS Code path is exercised here; the three snippets above are offered
+Only VS Code and Claude Code have been tried. The three snippets above are
 untested, and corrections are welcome.
 
 ### Verifying a download
@@ -200,7 +201,8 @@ Not the server's job. It never starts sclang, so nothing it answers can be
 delayed or broken by one.
 
 Evaluation, a post window and server control belong to the editor, which is
-already managing an sclang for you. The VS Code extension does it in a child
+already managing an sclang for you. The
+[VS Code extension](https://github.com/jamiehodge/sclang-lsp-vscode) runs one as a child
 process of its own, and that is also what lets it report **class-library
 compile errors** — sclang prints those before any image exists, so only
 something holding its output can see them. In Neovim and Emacs, `scnvim` and
@@ -316,7 +318,7 @@ meant anything.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — the design decisions behind the topology
 - [CONTRIBUTING.md](CONTRIBUTING.md) — building, testing, and where the bar is
 - [CHANGELOG.md](CHANGELOG.md) — what changed and when
-- [sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode) — the VS Code extension, and running code
+- [sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode) — the VS Code extension, which also runs code
 - [`editors/claude-code`](editors/claude-code) — the Claude Code plugin
 
 ## License
