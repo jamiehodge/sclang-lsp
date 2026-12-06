@@ -1,0 +1,39 @@
+# Version updates for the three things this repository depends on: the
+# actions its workflows run, its crates, and the extension's npm packages.
+#
+# `cooldown` holds back any release younger than a week. Compromised packages
+# are usually found and pulled within days of publication, so waiting means
+# the worst of them never reach a pull request here. Security updates are not
+# held back: they come through Dependabot security updates, which ignore it.
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      crates:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /editors/vscode
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ['*']

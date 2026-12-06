@@ -11,3 +11,6 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/jamiehodge/sclang-lsp"
 keywords = ["supercollider", "sclang", "lsp", "language-server", "parser"]
 categories = ["development-tools"]
+# Not on crates.io. Also lets `cargo deny` treat these crates as private:
+# their path dependencies and GPL licence are this project's, not a dependency's.
+publish = false

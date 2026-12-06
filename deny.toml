@@ -1,0 +1,43 @@
+# What `cargo deny check` holds the dependency tree to. CI runs it on every
+# push and pull request; see the `deps` job in .github/workflows/ci.yml.
+#
+# The point is that a new dependency, or a new version of one, cannot arrive
+# unnoticed: it has to come from crates.io, carry a licence listed here, and
+# have no open RustSec advisory.
+
+[graph]
+all-features = true
+
+# Known vulnerabilities, unmaintained crates and yanked versions, from the
+# RustSec advisory database.
+[advisories]
+yanked = "deny"
+ignore = []
+
+# Every licence in the tree today. A crate under anything else fails the check
+# until someone has read the licence and added it here on purpose.
+[licenses]
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+]
+confidence-threshold = 0.93
+# This workspace's own crates are GPL; that is not a dependency's licence.
+private = { ignore = true }
+
+[bans]
+# Path dependencies between this workspace's own unpublished crates.
+allow-wildcard-paths = true
+multiple-versions = "warn"
+# A `*` requirement would accept whatever is published next.
+wildcards = "deny"
+
+# crates.io only. A git dependency or another registry is code that bypasses
+# crates.io's checksums and yanking, so it has to be allowed by name.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

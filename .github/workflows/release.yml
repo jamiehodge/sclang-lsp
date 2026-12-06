@@ -5,13 +5,29 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# Nothing by default: the build reads, and only the final job writes.
+permissions: {}
+
+# Never cancel a release half way through publishing.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
+
+# The same supply-chain rules as ci.yml (pinned SHAs, no persisted token,
+# rustup rather than a toolchain action), plus one more: no caches at all.
+# A cache written by an earlier run is input nobody reviewed, and what this
+# workflow builds is what users install.
 
 jobs:
   build:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -23,26 +39,37 @@ jobs:
           - { target: x86_64-unknown-linux-gnu,  os: ubuntu-latest,  native: true, vscode: linux-x64 }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-latest,  apt: gcc-aarch64-linux-gnu, vscode: linux-arm64 }
           - { target: x86_64-pc-windows-msvc,    os: windows-latest, native: true, vscode: win32-x64 }
+    # Matrix values reach the shell as environment variables, never spliced
+    # into a script, so no value can change what a step runs.
+    env:
+      TARGET: ${{ matrix.target }}
+      VSCODE_TARGET: ${{ matrix.vscode }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
+          persist-credentials: false
+
+      - name: Toolchain
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --target "$TARGET" --no-self-update
+          rustup default stable
 
       # Pure Rust with no C dependencies and no build script, so cross
       # compiling needs nothing but a linker. Not linking `sc_lexer` is what
       # buys this.
       - name: Cross linker
         if: matrix.apt
+        env:
+          APT_PACKAGE: ${{ matrix.apt }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y ${{ matrix.apt }}
+          sudo apt-get install -y "$APT_PACKAGE"
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
 
-      - run: cargo build --release -p sclang-lsp --target ${{ matrix.target }}
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked -p sclang-lsp --target "$TARGET"
 
       # Prove the artifact actually runs, wherever the runner can execute it.
       # A binary that builds but cannot start is the failure mode worth
@@ -51,18 +78,18 @@ jobs:
         if: matrix.native
         shell: bash
         run: |
-          BIN=target/${{ matrix.target }}/release/sclang-lsp
-          [ "${{ runner.os }}" = "Windows" ] && BIN="$BIN.exe"
+          BIN="target/$TARGET/release/sclang-lsp"
+          [ "$RUNNER_OS" = "Windows" ] && BIN="$BIN.exe"
           "$BIN" --version
 
       - name: Package
         shell: bash
         run: |
-          SRC=target/${{ matrix.target }}/release
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            7z a "sclang-lsp-${{ matrix.target }}.zip" "./$SRC/sclang-lsp.exe" ./LICENSE ./README.md
+          SRC="target/$TARGET/release"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a "sclang-lsp-$TARGET.zip" "./$SRC/sclang-lsp.exe" ./LICENSE ./README.md
           else
-            tar -czf "sclang-lsp-${{ matrix.target }}.tar.gz" \
+            tar -czf "sclang-lsp-$TARGET.tar.gz" \
               -C "$SRC" sclang-lsp \
               -C "$GITHUB_WORKSPACE" LICENSE README.md
           fi
@@ -70,24 +97,28 @@ jobs:
       # The extension bundles the server, so it is platform specific too and
       # there is one per target. VS Code picks the right one on install, and
       # `--target` is what tells the Marketplace which that is.
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: editors/vscode/package-lock.json
+          node-version: 24
+          package-manager-cache: false
 
-      - run: npm ci
+      # Install scripts are off (editors/vscode/.npmrc), and the lockfile is
+      # used exactly as committed.
+      - name: Install extension dependencies
         working-directory: editors/vscode
+        run: |
+          npm ci
+          npm audit signatures
 
       - name: Package the extension
         shell: bash
         working-directory: editors/vscode
         run: |
           npm run compile
-          node scripts/bundle-server.js "$GITHUB_WORKSPACE/target/${{ matrix.target }}/release"
-          npx vsce package --target ${{ matrix.vscode }} --out "$GITHUB_WORKSPACE/sclang-lsp-${{ matrix.vscode }}.vsix"
+          node scripts/bundle-server.js "$GITHUB_WORKSPACE/target/$TARGET/release"
+          npx vsce package --target "$VSCODE_TARGET" --out "$GITHUB_WORKSPACE/sclang-lsp-$VSCODE_TARGET.vsix"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sclang-lsp-${{ matrix.target }}
           path: |
@@ -96,17 +127,36 @@ jobs:
           if-no-files-found: error
 
   release:
+    name: publish release
     needs: build
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: write
+      contents: write          # create the release and upload its assets
+      id-token: write          # sign the provenance attestation with Sigstore
+      attestations: write      # store the attestation with the repository
+      artifact-metadata: write # record where each attested file is stored
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
-      - run: ls -la dist
+
+      # One file a user can check every download against with `sha256sum -c`.
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      # Signed SLSA build provenance for every file: which repository, commit
+      # and workflow run produced it. Anyone can check a download with
+      #   gh attestation verify <file> --repo jamiehodge/sclang-lsp
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

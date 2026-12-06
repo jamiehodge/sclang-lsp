@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+publish.workspace = true
 keywords.workspace = true
 categories.workspace = true
 description = "Parser for SCDoc, SuperCollider's help-file format, derived from upstream's own"

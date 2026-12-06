@@ -162,6 +162,16 @@ for what it was already doing.
 Only the VS Code path is exercised here; the three snippets above are offered
 untested, and corrections are welcome.
 
+### Verifying a download
+
+Every file on the [releases page](../../releases) is listed in `SHA256SUMS`,
+and carries a signed record of the commit and workflow run that built it. To
+check one with the GitHub CLI:
+
+```bash
+gh attestation verify sclang-lsp-darwin-arm64.vsix --repo jamiehodge/sclang-lsp
+```
+
 ## Configuration
 
 The class library is found automatically, along with `Extensions` and

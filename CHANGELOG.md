@@ -3,6 +3,26 @@
 Notable changes, newest first. Versions follow [semver](https://semver.org),
 with the usual pre-1.0 caveat that the minor number carries breaking changes.
 
+## Unreleased
+
+### Added
+
+- **Verifiable releases.** Each release carries a `SHA256SUMS` file and signed
+  build provenance for every download, so a file can be traced to the commit
+  and workflow run that built it: `gh attestation verify <file> --repo
+  jamiehodge/sclang-lsp`.
+
+### Changed
+
+- **A harder build.** Workflow actions are pinned to commit SHAs, jobs hold
+  only the permissions they use, release builds use no caches, Cargo builds
+  with `--locked`, npm install scripts are off, and CI checks the dependency
+  tree with cargo-deny and the workflows with zizmor. Dependabot proposes
+  updates a week after they are published. Details in
+  [CONTRIBUTING.md](CONTRIBUTING.md#changing-a-workflow-or-a-dependency).
+- `url` 2.5.9, for RUSTSEC-2026-0592. The server never calls the affected
+  `Url::origin()`, so no build was exposed.
+
 ## [0.13.0] — 2026-10-03
 
 ### Added

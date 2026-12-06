@@ -11,9 +11,13 @@ cargo build --release
 Then here:
 
 ```bash
-npm install
+npm ci
 npm run compile
 ```
+
+`npm ci` installs exactly what `package-lock.json` names. Install scripts are
+off (see `.npmrc`): no dependency runs code when it is installed, and nothing
+here needs to.
 
 Open `editors/vscode` in VS Code and press <kbd>F5</kbd>. That launches an
 Extension Development Host with the extension loaded; open any `.sc` or `.scd`
@@ -74,7 +78,7 @@ the user is looking at.
 
 ```bash
 cargo build --release          # from the repository root
-npm install && npm run package
+npm ci && npm run package
 code --install-extension sclang-lsp-*.vsix
 ```
 
