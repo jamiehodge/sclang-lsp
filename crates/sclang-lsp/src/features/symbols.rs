@@ -6,7 +6,7 @@
 use crate::documents::{uri_to_path, Document};
 use crate::line_index::PositionEncoding;
 use crate::locations::Resolver;
-use lsp_types::{DocumentSymbol, SymbolInformation, SymbolKind, Url};
+use lsp_types::{DocumentSymbol, SymbolInformation, SymbolKind, Uri};
 use sclang_index::{symbols_of, MethodKind, SymbolIndex};
 
 /// Cap on workspace symbol results. The query is a substring match over some
@@ -14,7 +14,7 @@ use sclang_index::{symbols_of, MethodKind, SymbolIndex};
 const MAX_WORKSPACE_SYMBOLS: usize = 256;
 
 #[allow(deprecated)] // `DocumentSymbol::deprecated` is required but obsolete.
-pub fn document_symbols(uri: &Url, doc: &Document, enc: PositionEncoding) -> Vec<DocumentSymbol> {
+pub fn document_symbols(uri: &Uri, doc: &Document, enc: PositionEncoding) -> Vec<DocumentSymbol> {
     let path = uri_to_path(uri);
     let syms = symbols_of(&path, &doc.text);
     let range = |r: &std::ops::Range<u32>| doc.line_index.range(&doc.text, r.clone(), enc);

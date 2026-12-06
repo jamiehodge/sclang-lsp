@@ -3,6 +3,15 @@
 Notable changes, newest first. Versions follow [semver](https://semver.org),
 with the usual pre-1.0 caveat that the minor number carries breaking changes.
 
+## [Unreleased]
+
+### Changed
+
+- **Upgraded `lsp-types` to 0.97 and `lsp-server` to 0.10.** The new
+  `lsp-types` drops the `url` crate, so the server now turns paths into
+  `file:` URIs itself. The spelling is unchanged except for `^`, `|`, `[`,
+  `]` and `\`, which a URI may not hold bare and which are now encoded.
+
 ## [0.14.0] — 2026-12-06
 
 ### Security

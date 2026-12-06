@@ -22,7 +22,7 @@ use crate::features::find_references::local_references;
 use crate::locations::Resolver;
 use crate::references::{OccurrenceKind, ReferenceIndex};
 use crate::scope::{locals_at, LocalKind};
-use lsp_types::{PrepareRenameResponse, TextEdit, Url, WorkspaceEdit};
+use lsp_types::{PrepareRenameResponse, TextEdit, Uri, WorkspaceEdit};
 use sclang_index::SymbolIndex;
 use sclang_syntax::{tokenize, SyntaxKind};
 use std::collections::HashMap;
@@ -129,7 +129,7 @@ pub fn prepare_rename(
 }
 
 pub fn rename(
-    uri: &Url,
+    uri: &Uri,
     doc: &Document,
     index: &SymbolIndex,
     refs: &ReferenceIndex,
@@ -183,7 +183,7 @@ pub fn rename(
                 return Err(format!("found no uses of `{name}` to rename"));
             }
 
-            let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
+            let mut changes: HashMap<Uri, Vec<TextEdit>> = HashMap::new();
             for location in locations {
                 changes.entry(location.uri).or_default().push(TextEdit {
                     range: location.range,
@@ -294,7 +294,7 @@ mod tests {
         let doc = Document::new(source.to_string(), 1);
         let docs = DocumentStore::default();
         let resolver = Resolver::new(&docs, crate::line_index::PositionEncoding::Utf16);
-        let uri = Url::from_file_path(&file).unwrap();
+        let uri = crate::uri::from_path(&file).unwrap();
         let offset = source.find(cursor).expect("cursor") as u32;
 
         let result = rename(&uri, &doc, &index, &refs, offset, new_name, &resolver);

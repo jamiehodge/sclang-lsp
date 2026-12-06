@@ -82,8 +82,12 @@ impl Harness {
         });
         let id = self.send_request("initialize", params);
         let response = self.await_response(id);
-        assert!(response.error.is_none(), "initialize failed: {response:?}");
-        let result: InitializeResult = serde_json::from_value(response.result.unwrap()).unwrap();
+        assert!(
+            response.response_result.is_ok(),
+            "initialize failed: {response:?}"
+        );
+        let result: InitializeResult =
+            serde_json::from_value(response.response_result.unwrap()).unwrap();
 
         self.send_notification("initialized", serde_json::json!({}));
 
@@ -93,8 +97,8 @@ impl Harness {
         result
     }
 
-    pub fn open(&mut self, name: &str, text: &str) -> Url {
-        let uri = Url::from_file_path(self.dir.join(name)).unwrap();
+    pub fn open(&mut self, name: &str, text: &str) -> Uri {
+        let uri = sclang_lsp::uri::from_path(&self.dir.join(name)).unwrap();
         self.send_notification(
             "textDocument/didOpen",
             serde_json::json!({
@@ -107,7 +111,7 @@ impl Harness {
         uri
     }
 
-    pub fn change(&mut self, uri: &Url, version: i32, range: Range, text: &str) {
+    pub fn change(&mut self, uri: &Uri, version: i32, range: Range, text: &str) {
         self.send_notification(
             "textDocument/didChange",
             serde_json::json!({
@@ -117,7 +121,7 @@ impl Harness {
         );
     }
 
-    pub fn close(&mut self, uri: &Url) {
+    pub fn close(&mut self, uri: &Uri) {
         self.send_notification(
             "textDocument/didClose",
             serde_json::json!({ "textDocument": { "uri": uri } }),
@@ -128,7 +132,7 @@ impl Harness {
     pub fn request_at<R: serde::de::DeserializeOwned>(
         &mut self,
         method: &str,
-        uri: &Url,
+        uri: &Uri,
         line: u32,
         character: u32,
     ) -> R {
@@ -148,8 +152,11 @@ impl Harness {
     ) -> R {
         let id = self.send_request(method, params);
         let response = self.await_response(id);
-        assert!(response.error.is_none(), "{method} failed: {response:?}");
-        serde_json::from_value(response.result.unwrap()).unwrap()
+        assert!(
+            response.response_result.is_ok(),
+            "{method} failed: {response:?}"
+        );
+        serde_json::from_value(response.response_result.unwrap()).unwrap()
     }
 
     pub fn send_request(&mut self, method: &str, params: serde_json::Value) -> RequestId {
@@ -198,7 +205,7 @@ impl Harness {
     }
 
     /// Diagnostics for a specific document, skipping any for other files.
-    pub fn await_diagnostics(&self, uri: &Url) -> PublishDiagnosticsParams {
+    pub fn await_diagnostics(&self, uri: &Uri) -> PublishDiagnosticsParams {
         loop {
             let params = self.await_notification("textDocument/publishDiagnostics");
             let params: PublishDiagnosticsParams = serde_json::from_value(params).unwrap();

@@ -6,7 +6,7 @@
 //! other process running.
 
 use crate::line_index::{LineIndex, PositionEncoding};
-use lsp_types::{TextDocumentContentChangeEvent, Url};
+use lsp_types::{TextDocumentContentChangeEvent, Uri};
 use sclang_syntax::{parse_with, Mode, Parse};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -86,29 +86,29 @@ impl Document {
 /// Every document the editor has told us about.
 #[derive(Debug, Default)]
 pub struct DocumentStore {
-    docs: HashMap<Url, Document>,
+    docs: HashMap<Uri, Document>,
 }
 
 impl DocumentStore {
-    pub fn open(&mut self, uri: Url, text: String, version: i32) {
+    pub fn open(&mut self, uri: Uri, text: String, version: i32) {
         let mode = mode_for(&uri);
         self.docs
             .insert(uri, Document::with_mode(text, version, mode));
     }
 
-    pub fn close(&mut self, uri: &Url) {
+    pub fn close(&mut self, uri: &Uri) {
         self.docs.remove(uri);
     }
 
-    pub fn get(&self, uri: &Url) -> Option<&Document> {
+    pub fn get(&self, uri: &Uri) -> Option<&Document> {
         self.docs.get(uri)
     }
 
-    pub fn get_mut(&mut self, uri: &Url) -> Option<&mut Document> {
+    pub fn get_mut(&mut self, uri: &Uri) -> Option<&mut Document> {
         self.docs.get_mut(uri)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&Url, &Document)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&Uri, &Document)> {
         self.docs.iter()
     }
 
@@ -127,15 +127,14 @@ impl DocumentStore {
 /// That is the same split sclang makes, and it has to be made from outside the
 /// text: nothing in `Routine { … }` says whether it defines a class or calls
 /// one.
-pub fn mode_for(uri: &Url) -> Mode {
+pub fn mode_for(uri: &Uri) -> Mode {
     // The URI's path, not the filesystem path: an unsaved buffer has no
     // filesystem path, and `Untitled-1` is a script like any other.
-    Mode::for_file_name(uri.path())
+    Mode::for_file_name(uri.path().as_str())
 }
 
-pub fn uri_to_path(uri: &Url) -> PathBuf {
-    uri.to_file_path()
-        .unwrap_or_else(|()| PathBuf::from(uri.as_str()))
+pub fn uri_to_path(uri: &Uri) -> PathBuf {
+    crate::uri::to_path(uri).unwrap_or_else(|| PathBuf::from(uri.as_str()))
 }
 
 /// The inverse of [`uri_to_path`].
@@ -143,13 +142,11 @@ pub fn uri_to_path(uri: &Url) -> PathBuf {
 /// A buffer that has never been saved has no path at all — the editor gives it
 /// a URI like `untitled:Untitled-1` — so `uri_to_path` keeps the URI itself as
 /// the key. Turning one of those back is parsing rather than path conversion,
-/// which is why this cannot be `Url::from_file_path` alone. An unsaved buffer
+/// which is why this cannot be [`crate::uri::from_path`] alone. An unsaved buffer
 /// is where a class is most likely to be *being written*, so dropping it here
 /// would lose exactly the definitions the user is working on.
-pub fn path_to_uri(path: &Path) -> Option<Url> {
-    Url::from_file_path(path)
-        .ok()
-        .or_else(|| Url::parse(&path.to_string_lossy()).ok())
+pub fn path_to_uri(path: &Path) -> Option<Uri> {
+    crate::uri::from_path(path).or_else(|| path.to_string_lossy().parse::<Uri>().ok())
 }
 
 #[cfg(test)]

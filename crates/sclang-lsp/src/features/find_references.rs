@@ -16,11 +16,11 @@ use crate::documents::Document;
 use crate::locations::Resolver;
 use crate::references::{OccurrenceKind, ReferenceIndex};
 use crate::scope::locals_at;
-use lsp_types::{Location, Url};
+use lsp_types::{Location, Uri};
 use sclang_syntax::SyntaxKind;
 
 pub fn references(
-    uri: &Url,
+    uri: &Uri,
     doc: &Document,
     refs: &ReferenceIndex,
     offset: u32,
@@ -33,7 +33,7 @@ pub fn references(
     let locations = match point_at(root, source, offset, Bias::Inside) {
         Point::Local { name } => {
             let ranges = local_references(doc, offset, &name, include_declaration);
-            let file = uri.to_file_path().ok();
+            let file = crate::uri::to_path(uri);
             match file {
                 Some(file) => resolver.at_many(ranges.into_iter().map(|r| (file.as_path(), r))),
                 // An untitled buffer has no path, but its ranges are still

@@ -9,7 +9,7 @@ use crate::analysis::{enclosing_class_at, point_at, resolve_selector, Bias, Poin
 use crate::documents::Document;
 use crate::locations::Resolver;
 use crate::scope::{class_slot, locals_at};
-use lsp_types::{GotoDefinitionResponse, Url};
+use lsp_types::{GotoDefinitionResponse, Uri};
 use sclang_index::SymbolIndex;
 
 /// How many implementors to offer for an unresolvable selector.
@@ -19,7 +19,7 @@ use sclang_index::SymbolIndex;
 const MAX_IMPLEMENTORS: usize = 50;
 
 pub fn goto_definition(
-    uri: &Url,
+    uri: &Uri,
     doc: &Document,
     index: &SymbolIndex,
     offset: u32,

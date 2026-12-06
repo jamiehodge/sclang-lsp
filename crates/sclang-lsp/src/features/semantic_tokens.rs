@@ -33,7 +33,7 @@ use crate::scope::{class_slots, declared_in, is_scope, Local, LocalKind, PSEUDO_
 use lsp_types::{
     Range, SemanticToken, SemanticTokenModifier, SemanticTokenType, SemanticTokens,
     SemanticTokensDelta, SemanticTokensEdit, SemanticTokensFullDeltaResult, SemanticTokensLegend,
-    Url,
+    Uri,
 };
 use sclang_index::SymbolIndex;
 use sclang_syntax::{Child, SyntaxKind, SyntaxNode, Token};
@@ -153,7 +153,7 @@ fn tokens_in(
 /// document, which is [`Cache::forget`].
 #[derive(Debug, Default)]
 pub struct Cache {
-    sent: HashMap<Url, Sent>,
+    sent: HashMap<Uri, Sent>,
     /// Result ids only have to be unique per document, but a single counter
     /// is simpler and makes them unique across the session, which is easier
     /// to follow in a protocol trace.
@@ -168,7 +168,7 @@ struct Sent {
 
 impl Cache {
     /// A full response, labelled so the next request can ask for a delta.
-    pub fn full(&mut self, uri: &Url, tokens: Vec<SemanticToken>) -> SemanticTokens {
+    pub fn full(&mut self, uri: &Uri, tokens: Vec<SemanticToken>) -> SemanticTokens {
         let result_id = self.remember(uri, tokens.clone());
         SemanticTokens {
             result_id: Some(result_id),
@@ -184,7 +184,7 @@ impl Cache {
     /// reopened. The protocol's answer to both is a full response.
     pub fn delta(
         &mut self,
-        uri: &Url,
+        uri: &Uri,
         previous_result_id: &str,
         tokens: Vec<SemanticToken>,
     ) -> SemanticTokensFullDeltaResult {
@@ -210,11 +210,11 @@ impl Cache {
 
     /// Drop what a closed document was holding. A range response is never
     /// remembered, so there is nothing else to clear.
-    pub fn forget(&mut self, uri: &Url) {
+    pub fn forget(&mut self, uri: &Uri) {
         self.sent.remove(uri);
     }
 
-    fn remember(&mut self, uri: &Url, tokens: Vec<SemanticToken>) -> String {
+    fn remember(&mut self, uri: &Uri, tokens: Vec<SemanticToken>) -> String {
         self.issued += 1;
         let result_id = self.issued.to_string();
         self.sent.insert(
@@ -1395,7 +1395,7 @@ mod tests {
 
     #[test]
     fn a_delta_is_measured_against_the_id_the_client_was_given() {
-        let uri = Url::parse("file:///delta.scd").unwrap();
+        let uri = "file:///delta.scd".parse::<Uri>().unwrap();
         let mut cache = Cache::default();
 
         let first = cache.full(&uri, tokens_of("Foo { }"));
@@ -1424,7 +1424,7 @@ mod tests {
 
     #[test]
     fn closing_a_document_forgets_what_it_was_sent() {
-        let uri = Url::parse("file:///closed.scd").unwrap();
+        let uri = "file:///closed.scd".parse::<Uri>().unwrap();
         let mut cache = Cache::default();
         let id = cache.full(&uri, tokens_of("Foo { }")).result_id.unwrap();
 

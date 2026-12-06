@@ -14,4 +14,5 @@ pub mod locations;
 pub mod references;
 pub mod scope;
 pub mod server;
+pub mod uri;
 pub mod workspace;

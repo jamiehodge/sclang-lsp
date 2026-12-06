@@ -1,0 +1,3 @@
+# `lsp_types::Uri` caches a parse in a `Cell`, which trips `mutable_key_type`,
+# but it hashes and compares by its text alone, so the cache cannot move a key.
+ignore-interior-mutability = ["lsp_types::Uri"]

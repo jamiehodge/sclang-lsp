@@ -177,7 +177,7 @@ fn completion_and_goto_work_with_no_sclang_on_the_path() {
     let dir = fixture("completion");
     let mut client = StdioClient::start(&dir);
 
-    let uri = lsp_types::Url::from_file_path(dir.join("Test.scd")).unwrap();
+    let uri = sclang_lsp::uri::from_path(&dir.join("Test.scd")).unwrap();
     client.notify(
         "textDocument/didOpen",
         serde_json::json!({
@@ -228,7 +228,7 @@ fn diagnostics_arrive_over_stdio() {
     let dir = fixture("diagnostics");
     let mut client = StdioClient::start(&dir);
 
-    let uri = lsp_types::Url::from_file_path(dir.join("Broken.scd")).unwrap();
+    let uri = sclang_lsp::uri::from_path(&dir.join("Broken.scd")).unwrap();
     client.notify(
         "textDocument/didOpen",
         serde_json::json!({
