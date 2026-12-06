@@ -32,6 +32,30 @@ CI runs exactly these, plus the extension's own `npm test`. Clippy is pinned to
 the Rust version in `rust-version`, not to `stable`, so that a new lint in a
 new toolchain does not turn an unrelated pull request red.
 
+CI also checks the dependency tree with
+[cargo-deny](https://github.com/EmbarkStudios/cargo-deny), against the rules in
+[`deny.toml`](deny.toml): crates come from crates.io, carry a licence on its
+list, and have no open RustSec advisory. If you add a dependency, run
+`cargo deny check` too.
+
+## Changing a workflow or a dependency
+
+This project ships a binary people run in their editor, so what goes into a
+build is held to a few rules. CI enforces the first three with
+[zizmor](https://docs.zizmor.sh):
+
+- **Actions are pinned to a full commit SHA**, with the release in a comment
+  after it: `uses: actions/checkout@<sha> # v7.0.1`. A tag can be moved to
+  other code; a SHA cannot.
+- **Jobs take only the permissions they use.** The workflow default is none.
+- **No caches in the release workflow.** A cache is input nobody reviewed.
+- **Lockfiles are authoritative.** Cargo runs with `--locked` and npm with
+  `npm ci`. The extension's `.npmrc` turns install scripts off, so a
+  dependency cannot run code just by being installed.
+
+Dependabot proposes updates weekly and holds back anything published less than
+a week ago, which is when compromised releases are usually caught.
+
 ## Where things live
 
 | | |
