@@ -24,8 +24,8 @@ with the usual pre-1.0 caveat that the minor number carries breaking changes.
   the first letter and its case. Clients filter and rank fuzzily, but only
   among the items they are sent, so a stricter filter here hid them for good.
   Matching starts at a word of a camelCase name, not anywhere in it, so `p`
-  still offers `play` but not `stop`. When results are cut at the limit, the
-  best matches are kept: prefix matches first.
+  still offers `play` but not `stop`. Prefix matches rank above word matches,
+  both in the list and when results are cut at the limit.
 
   A lowercase word also offers class names. It lexes as an identifier, but a
   class is usually what someone typing `lowpass` is looking for.

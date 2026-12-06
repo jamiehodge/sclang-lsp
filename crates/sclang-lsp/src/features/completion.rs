@@ -116,7 +116,11 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
     match context {
         Context::ClassName { prefix } => {
             let (classes, cut) = best_matches(index.classes(), |c| &c.name, &prefix, LIMIT);
-            items.extend(classes.into_iter().map(class_item));
+            items.extend(classes.into_iter().map(|c| {
+                let mut item = class_item(c);
+                item.sort_text = Some(ranked(&c.name, &prefix, &c.name));
+                item
+            }));
             truncated = cut;
         }
         Context::Selector { prefix, receiver } => match receiver {
@@ -138,7 +142,7 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
                 let (methods, cut) = best_matches(candidates, |(m, _)| &m.name, &prefix, LIMIT);
                 for (m, depth) in methods {
                     let mut item = method_item(m, Some(&name));
-                    item.sort_text = Some(rank(depth, &m.name));
+                    item.sort_text = Some(ranked(&m.name, &prefix, &rank(depth, &m.name)));
                     items.push(item);
                 }
                 truncated = cut;
@@ -152,13 +156,21 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
                 let (methods, cut) = best_matches(visible, |m| &m.name, &prefix, LIMIT);
                 for m in methods {
                     let mut item = method_item(m, Some(&name));
-                    item.sort_text = Some(rank(depth(&chain, &m.owner), &m.name));
+                    let depth = rank(depth(&chain, &m.owner), &m.name);
+                    item.sort_text = Some(ranked(&m.name, &prefix, &depth));
                     items.push(item);
                 }
                 truncated = cut;
             }
             Receiver::Unknown => {
                 truncated = push_selectors_by_name(index, &prefix, LIMIT, &mut items);
+                // With nothing typed every name matches equally, and the
+                // client's own ordering stands.
+                if !prefix.is_empty() {
+                    for item in &mut items {
+                        item.sort_text = Some(ranked(&item.label, &prefix, &item.label));
+                    }
+                }
             }
         },
         Context::Bare { prefix } => {
@@ -194,7 +206,9 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
                 if item.sort_text.is_some() {
                     continue; // a keyword argument, already ranked
                 }
-                item.sort_text = Some(format!("{}{}", if i < before { 1 } else { 2 }, item.label));
+                let group = if i < before { 1 } else { 2 };
+                let key = ranked(&item.label, &prefix, &item.label);
+                item.sort_text = Some(format!("{group}{key}"));
             }
         }
         // Directly after `(`, with nothing typed. Not a token the classifier
@@ -250,6 +264,16 @@ fn match_quality(name: &str, typed: &str) -> Option<Match> {
 
 fn matches(name: &str, typed: &str) -> bool {
     match_quality(name, typed).is_some()
+}
+
+/// A sort key that puts better matches first, then orders by `rest`.
+///
+/// The ranking has to reach the client, not just decide what survives the
+/// cut: an editor that orders by `sortText` would otherwise list `BLowPass4`
+/// above `lowFreq` for `low`, because `B` sorts before `l`.
+fn ranked(name: &str, typed: &str, rest: &str) -> String {
+    let quality = match_quality(name, typed).map_or(9, |q| q as u8);
+    format!("{quality}{rest}")
 }
 
 /// Whether a word starts at byte `i` of a camelCase name: `Osc` in `SinOsc`,
@@ -452,9 +476,11 @@ fn depth(chain: &[String], owner: &str) -> usize {
 /// `Object`, and a correctly narrowed list of 441 is indistinguishable from an
 /// unnarrowed one at a glance.
 ///
-/// Only decides the order with nothing typed yet, which is exactly when there
-/// is no better signal: once there is a prefix the client's own match scoring
-/// leads, and `play` beating `pause` on quality is what you want.
+/// With nothing typed, it decides the order alone. Once there is a prefix,
+/// `ranked` puts match quality in front of it, so depth orders only among
+/// equally good matches; a client that scores matches itself, as VS Code and
+/// Helix do, may reorder those again, and `play` beating `pause` on quality is
+/// what you want.
 fn rank(depth: usize, name: &str) -> String {
     format!("{:02}{name}", depth.min(99))
 }
@@ -689,12 +715,49 @@ mod tests {
         )]);
         let doc = Document::new("LowPass".into(), 1);
         let got = labels(&completion(&doc, &index, 7));
-        // The prefix match first, as the client would rank it anyway.
+        // The prefix match first, in the list and in its sort text.
         assert_eq!(got, ["LowPassFilter", "BLowPass4"]);
 
         let doc = Document::new("Lowpass".into(), 1);
         let got = labels(&completion(&doc, &index, 7));
         assert_eq!(got, ["LowPassFilter", "BLowPass4"]);
+    }
+
+    /// Labels in the order a client that sorts by `sortText` shows them.
+    fn by_sort_text(r: &CompletionResponse) -> Vec<String> {
+        let CompletionResponse::List(list) = r else {
+            panic!("expected a list");
+        };
+        let mut items: Vec<_> = list.items.iter().collect();
+        items.sort_by_key(|i| i.sort_text.as_deref().unwrap_or(&i.label));
+        items.iter().map(|i| i.label.clone()).collect()
+    }
+
+    #[test]
+    fn prefix_matches_sort_above_word_matches() {
+        let index = index_of(&[(
+            "lib.sc",
+            "Object { lowFreq { ^1 } passAll { ^1 } } \
+             BLowPass4 : Object { bandPass { ^1 } } LowPassFilter : Object { }",
+        )]);
+        let cases = [
+            // a bare word: selectors and classes together
+            ("low", 3, vec!["lowFreq", "LowPassFilter", "BLowPass4"]),
+            // a class name
+            ("LowPass", 7, vec!["LowPassFilter", "BLowPass4"]),
+            // a known receiver: an inherited prefix match beats an own word match
+            ("BLowPass4.new.pass", 18, vec!["passAll", "bandPass"]),
+            // an unknown receiver
+            ("x.pass", 6, vec!["passAll", "bandPass"]),
+        ];
+        for (text, offset, want) in cases {
+            let doc = Document::new(text.into(), 1);
+            assert_eq!(
+                by_sort_text(&completion(&doc, &index, offset)),
+                want,
+                "{text:?}"
+            );
+        }
     }
 
     #[test]

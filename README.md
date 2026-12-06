@@ -27,7 +27,7 @@ Every request the server answers:
 | | |
 |---|---|
 | **Diagnostics** | Syntax errors, per keystroke |
-| **Completion** | Parameter names inside a call, then names in scope, then class names. Class-side methods after `Foo.`, inherited ones included; instance methods after `this.`, a literal or a variable whose class is known. The highlighted item's help is filled in as you move through the list |
+| **Completion** | Parameter names inside a call, then names in scope, then class names. Names match at the start of any word in them, ignoring case, so `lowpass` finds `BLowPass4`, and a lowercase word offers class names too. Class-side methods after `Foo.`, inherited ones included; instance methods after `this.`, a literal or a variable whose class is known. The highlighted item's help is filled in as you move through the list |
 | **Signature help** | The call being typed, with the current parameter marked and described from its help page. `name:` selects its own parameter rather than its position |
 | **Hover** | Signature, superclass chain, and what the help page says — summary, description, arguments, return value — or the comment above the definition where there is no page. For a local, what kind of binding it is and its default; for a slot a class inherits, which class it comes from |
 | **Goto-definition** | Exact for a class, a local, an inherited class slot, and a receiver whose class is known — a class name, `this`, `super`, a literal, a variable initialised with a constructor; every implementor otherwise |
