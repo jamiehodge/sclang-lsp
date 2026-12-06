@@ -5,7 +5,7 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
-# Nothing by default: the build reads, and only the final job writes.
+# Nothing by default: the build reads, and only the later jobs write.
 permissions: {}
 
 # Never cancel a release half way through publishing.
@@ -20,6 +20,10 @@ env:
 # rustup rather than a toolchain action), plus one more: no caches at all.
 # A cache written by an earlier run is input nobody reviewed, and what this
 # workflow builds is what users install.
+#
+# The order is build, then the GitHub release, then the extension stores.
+# Nothing reaches a store until its files are on the release page with signed
+# provenance, and each store job checks that provenance before it publishes.
 
 jobs:
   build:
@@ -67,9 +71,15 @@ jobs:
           sudo apt-get install -y "$APT_PACKAGE"
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
 
+      # cargo-auditable records the exact crate versions inside the binary
+      # itself, so cargo audit, osv-scanner, Trivy and Grype can check a
+      # binary someone has installed against new advisories, with no other
+      # file needed. Built from crates.io with its own lockfile.
       - name: Build
         shell: bash
-        run: cargo build --release --locked -p sclang-lsp --target "$TARGET"
+        run: |
+          cargo install --locked cargo-auditable@0.7.7
+          cargo auditable build --release --locked -p sclang-lsp --target "$TARGET"
 
       # Prove the artifact actually runs, wherever the runner can execute it.
       # A binary that builds but cannot start is the failure mode worth
@@ -94,29 +104,29 @@ jobs:
               -C "$GITHUB_WORKSPACE" LICENSE README.md
           fi
 
+      # The pinned pnpm and Node, and the lockfile exactly as committed, with
+      # the checks in editors/vscode/pnpm-workspace.yaml. No cache.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          working-directory: editors/vscode
+          require-lockfile: true
+
+      - name: Verify dependency signatures
+        working-directory: editors/vscode
+        run: pnpm audit signatures
+
       # The extension bundles the server, so it is platform specific too and
       # there is one per target. VS Code picks the right one on install, and
       # `--target` is what tells the Marketplace which that is.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      # Install scripts are off (editors/vscode/.npmrc), and the lockfile is
-      # used exactly as committed.
-      - name: Install extension dependencies
-        working-directory: editors/vscode
-        run: |
-          npm ci
-          npm audit signatures
-
       - name: Package the extension
         shell: bash
         working-directory: editors/vscode
         run: |
-          npm run compile
+          pnpm run compile
+          pnpm run bundle
           node scripts/bundle-server.js "$GITHUB_WORKSPACE/target/$TARGET/release"
-          npx vsce package --target "$VSCODE_TARGET" --out "$GITHUB_WORKSPACE/sclang-lsp-$VSCODE_TARGET.vsix"
+          pnpm exec vsce package --no-dependencies --target "$VSCODE_TARGET" \
+            --out "$GITHUB_WORKSPACE/sclang-lsp-$VSCODE_TARGET.vsix"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -157,7 +167,109 @@ jobs:
         with:
           subject-path: dist/*
 
+      # Created as a draft, then published once every file is attached. With
+      # immutable releases switched on for the repository, publishing is what
+      # locks the files and the tag, and GitHub adds its own signed release
+      # attestation, checkable with `gh release verify`.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --repo "$GITHUB_REPOSITORY"
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+            --generate-notes --repo "$GITHUB_REPOSITORY"
+          gh release edit "$GITHUB_REF_NAME" --draft=false --repo "$GITHUB_REPOSITORY"
+
+  # The two extension stores. Both use trusted publishing: the registry trusts
+  # this workflow file, in this repository, running in the named environment,
+  # and exchanges GitHub's short-lived OIDC token for a publishing credential
+  # that lasts minutes. No publishing token is stored anywhere.
+  #
+  # Each job runs only once its repository variable is set to `true`, after
+  # the trusted publisher is registered with the store. Each runs in its own
+  # environment, which should require your approval and allow only `v*` tags:
+  # the registration trusts the workflow file, not a branch, so the
+  # environment is what stops anything but a tagged release from publishing.
+  # See editors/vscode/PUBLISHING.md.
+
+  marketplace:
+    name: publish to the VS Code Marketplace
+    needs: release
+    if: vars.PUBLISH_MARKETPLACE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: marketplace
+    permissions:
+      contents: read      # read the lockfile, for the pinned vsce
+      attestations: read  # check each package's provenance before publishing
+      id-token: write     # the OIDC token the Marketplace exchanges
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          working-directory: editors/vscode
+          require-lockfile: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: sclang-lsp-*
+          merge-multiple: true
+
+      # Publish only what this workflow built from this tag and this commit,
+      # on GitHub's own runners. A file swapped anywhere in between fails here.
+      - name: Verify provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in dist/*.vsix; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" \
+              --deny-self-hosted-runners
+          done
+
+      - name: Publish
+        working-directory: editors/vscode
+        run: pnpm exec vsce publish --oidc --no-dependencies --packagePath ../../dist/*.vsix
+
+  open-vsx:
+    name: publish to Open VSX
+    needs: release
+    if: vars.PUBLISH_OPEN_VSX == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: open-vsx
+    permissions:
+      contents: read      # read the lockfile, for the pinned ovsx
+      attestations: read  # check each package's provenance before publishing
+      id-token: write     # the OIDC token Open VSX exchanges
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          working-directory: editors/vscode
+          require-lockfile: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: sclang-lsp-*
+          merge-multiple: true
+
+      - name: Verify provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in dist/*.vsix; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" \
+              --deny-self-hosted-runners
+          done
+
+      # --trusted-publishing fails rather than fall back to a stored token.
+      - name: Publish
+        working-directory: editors/vscode
+        run: pnpm exec ovsx publish --trusted-publishing --packagePath ../../dist/*.vsix

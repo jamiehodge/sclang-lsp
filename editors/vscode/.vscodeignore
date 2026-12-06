@@ -14,3 +14,7 @@ scripts/**
 tsconfig.json
 **/*.map
 **/*.vsix
+pnpm-lock.yaml
+pnpm-workspace.yaml
+DEVELOPING.md
+PUBLISHING.md

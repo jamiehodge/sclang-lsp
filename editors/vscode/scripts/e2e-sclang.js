@@ -12,7 +12,7 @@
 // passed throughout.
 //
 // Skips when SuperCollider is not installed, which is why it is not part of
-// `npm test`.
+// `pnpm test`.
 //
 //     node scripts/e2e-sclang.js
 

@@ -8,16 +8,29 @@ From the repository root:
 cargo build --release
 ```
 
-Then here:
+Then here, with [pnpm](https://pnpm.io/installation) 12 installed:
 
 ```bash
-npm ci
-npm run compile
+pnpm install
+pnpm run compile
 ```
 
-`npm ci` installs exactly what `package-lock.json` names. Install scripts are
-off (see `.npmrc`): no dependency runs code when it is installed, and nothing
-here needs to.
+The extension uses pnpm, not npm, and `package.json` pins both: pnpm 12.22.0,
+and Node.js 24.22.0, which pnpm downloads and checks against its locked
+checksum if yours differs. npm refuses to run here at all.
+
+pnpm is used for its supply-chain checks, set in `pnpm-workspace.yaml`. An
+install fails if any of these holds:
+
+- a version was published less than a week ago
+- a package was published with less provenance than its earlier releases,
+  which is what a release made with a stolen token looks like
+- a dependency of a dependency comes from git or a tarball URL rather than
+  the registry
+- a dependency asks to run an install script nobody has reviewed
+
+No dependency runs code when it is installed. A new one that wants to fails
+the install until it is listed in `allowBuilds`, as allowed or denied.
 
 Open `editors/vscode` in VS Code and press <kbd>F5</kbd>. That launches an
 Extension Development Host with the extension loaded; open any `.sc` or `.scd`
@@ -30,7 +43,7 @@ before falling back to `PATH`.
 ## Tests
 
 ```bash
-npm test
+pnpm test
 ```
 
 Unit tests, no editor and no SuperCollider required. They cover the two pieces
@@ -41,7 +54,7 @@ to match the regexes, because the format belongs to sclang and not to this
 project.
 
 ```bash
-npm run e2e
+pnpm run e2e
 ```
 
 Two checks that need real processes. The first starts the built server over
@@ -49,7 +62,7 @@ stdio and feeds its actual selection ranges through the same block picker, so
 the chains the unit tests assert against are verified rather than assumed. The
 second starts a real sclang, writes to its stdin and waits for the answer; it
 skips when SuperCollider is not installed, which is why it is not part of
-`npm test`.
+`pnpm test`.
 
 ## Two things the pipe imposes
 
@@ -78,11 +91,15 @@ the user is looking at.
 
 ```bash
 cargo build --release          # from the repository root
-npm ci && npm run package
+pnpm install && pnpm run package
 code --install-extension sclang-lsp-*.vsix
 ```
 
-`npm run package` copies `target/release/sclang-lsp` into `server/` first. An
+`pnpm run package` typechecks, bundles, and copies `target/release/sclang-lsp`
+into `server/` before calling `vsce`. Run it rather than `vsce package`
+directly: there is no `vscode:prepublish` script, because vsce runs that through
+npm, which the pin above rules out. Without the bundle, vsce refuses to
+package. An
 installed extension lives in `~/.vscode/extensions` with no repository near it,
 so without the bundled copy there is nothing for it to find.
 
@@ -99,11 +116,11 @@ compile lands in `target/<triple>/release` rather than `target/release`.
 
 | | |
 |---|---|
-| `npm run compile` | `tsc` into `out/`. Typechecks, and is what the tests run against. |
-| `npm run bundle` | esbuild into `dist/extension.js`. One file, which is what `main` points at and what ships. |
+| `pnpm run compile` | `tsc` into `out/`. Typechecks, and is what the tests run against. |
+| `pnpm run bundle` | esbuild into `dist/extension.js`. One file, which is what `main` points at and what ships. |
 
 esbuild strips types without checking them, so it is never the only step:
-`vscode:prepublish` runs `compile` first, and a type error fails the package
+`pnpm run package` runs `compile` first, and a type error fails the package
 rather than being bundled past. The F5 task depends on `compile` for the same
 reason.
 

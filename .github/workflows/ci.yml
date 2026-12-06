@@ -136,30 +136,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      # Installs the pnpm and Node.js versions package.json pins: pnpm checked
+      # against npm's registry signature, Node against its locked checksum.
+      # Then `pnpm install`, which in CI uses the lockfile exactly as
+      # committed, and applies the checks in pnpm-workspace.yaml: no release
+      # younger than a week, no provenance downgrade, no git or tarball
+      # sub-dependencies, no install scripts.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: editors/vscode/package-lock.json
+          working-directory: editors/vscode
+          require-lockfile: true
+          cache: true
+          save-cache: ${{ github.ref == 'refs/heads/master' }}
 
-      # editors/vscode/.npmrc sets `ignore-scripts`, so no dependency runs code
-      # at install time. That is how most compromised npm packages strike.
-      - run: npm ci
+      # Every installed package carries a valid npm registry signature.
+      - run: pnpm audit signatures
 
-      # Every installed package carries a valid npm registry signature, and
-      # any provenance attestation it publishes verifies.
-      - run: npm audit signatures
+      # No known advisory in anything that ships inside the extension.
+      - run: pnpm audit --prod
 
       # Typecheck, then the unit tests. The extension is no longer a thin
       # client: it owns an sclang, and the two pieces of real logic in it —
       # picking the region to evaluate, and reading sclang's error format —
       # are testable without an editor and are covered here.
       #
-      # `npm run e2e` is not run. Half of it needs a built server and the other
+      # `pnpm run e2e` is not run. Half of it needs a built server and the other
       # half a SuperCollider install, so it belongs on a developer's machine
       # rather than in this job.
-      - run: npm run compile
-      - run: npm test
+      - run: pnpm run compile
+      - run: pnpm test
 
   workflows:
     name: workflow audit
