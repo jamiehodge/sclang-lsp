@@ -184,15 +184,15 @@
     "e2e": "pnpm run compile && node scripts/e2e-selection.js && node scripts/e2e-sclang.js"
   },
   "dependencies": {
-    "vscode-languageclient": "^9.0.1"
+    "vscode-languageclient": "^12.0.0"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "@types/vscode": "^1.75.0",
+    "@types/node": "^26.6.11",
+    "@types/vscode": "^1.146.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "ovsx": "1.4.0",
-    "typescript": "^5.4.0",
+    "typescript": "^7.0.2",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.3.2"
   },
