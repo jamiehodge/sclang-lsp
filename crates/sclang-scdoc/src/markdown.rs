@@ -100,17 +100,25 @@ fn link(target: &str) -> String {
     let anchor = parts.next().unwrap_or("");
     let label = parts.next().unwrap_or("");
 
-    let external = base.split_once("://").is_some_and(|(scheme, rest)| {
-        !scheme.is_empty() && scheme.bytes().all(|b| b.is_ascii_alphabetic()) && !rest.is_empty()
+    let scheme = base.split_once("://").and_then(|(scheme, rest)| {
+        (!scheme.is_empty() && scheme.bytes().all(|b| b.is_ascii_alphabetic()) && !rest.is_empty())
+            .then(|| scheme.to_ascii_lowercase())
     });
-    if external {
+    if let Some(scheme) = scheme {
         let text = if label.is_empty() { target } else { label };
+        // A help file can come from any quark or repository, and an editor
+        // may act on a link in a hover: `command:` runs an editor command,
+        // `file:` opens a path. Only web links are links; anything else is
+        // shown as text.
+        if !matches!(scheme.as_str(), "http" | "https") {
+            return escape(text);
+        }
         let url = if anchor.is_empty() {
             base.to_string()
         } else {
             format!("{base}#{anchor}")
         };
-        return format!("[{}](<{}>)", escape(text), url);
+        return format!("[{}](<{}>)", escape(text), encode_url(&url));
     }
 
     let text = match (label, base, anchor) {
@@ -254,6 +262,25 @@ fn longest_run(text: &str, c: char) -> usize {
 /// `*`, `_` and `<` that mean themselves: `SinOsc.ar * 0.1`, `freq_`,
 /// `a < b`. Public for the text that arrives as a plain string, like a
 /// summary.
+/// Percent-encode what could end a `<…>` link destination early, or change
+/// what Markdown makes of it: `<`, `>`, whitespace, backslashes and control
+/// characters. `https://a>)[run](command:…)` would otherwise close the link
+/// and open another.
+fn encode_url(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for c in url.chars() {
+        if matches!(c, '<' | '>' | '\\' | '`') || c.is_whitespace() || c.is_control() {
+            let mut buf = [0; 4];
+            for b in c.encode_utf8(&mut buf).bytes() {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -318,6 +345,29 @@ mod tests {
             description("See https://example.com/a now."),
             "See [https://example.com/a](<https://example.com/a>) now."
         );
+    }
+
+    #[test]
+    fn a_link_cannot_smuggle_in_another() {
+        let got = description("link::https://a>)[run](command:workbench.action.terminal.new)::");
+        // One link: the label's brackets are escaped, and the `>` that would
+        // have closed the destination is encoded, so the rest stays inside it.
+        assert_eq!(
+            got,
+            r"[https://a\>)\[run\](command:workbench.action.terminal.new)](<https://a%3E)[run](command:workbench.action.terminal.new)>)"
+        );
+    }
+
+    #[test]
+    fn only_web_links_are_links() {
+        for target in [
+            "command://workbench.action.terminal.new",
+            "file:///etc/passwd",
+            "vscode://x/y",
+        ] {
+            let got = description(&format!("link::{target}::"));
+            assert!(!got.contains("]("), "{target} became a link: {got}");
+        }
     }
 
     #[test]
