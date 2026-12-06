@@ -201,3 +201,67 @@ fn every_feature_survives_small_mutations() {
         exercise(&mutated);
     }
 }
+
+/// Nesting deep enough to overflow the stack of a recursive-descent parser.
+///
+/// A stack overflow is not a panic: it aborts the process, so a file like
+/// this in an indexed directory would kill the server on every start. The
+/// parsers stop at a fixed depth instead, and everything downstream of them
+/// walks a tree no deeper than that. Each case runs on a thread with the 2 MB
+/// stack the server's own index thread gets, in a debug build, whose frames
+/// are larger than a release build's.
+#[test]
+fn deep_nesting_does_not_overflow_the_stack() {
+    let deep = 30_000;
+    let cases = [
+        "(".repeat(deep),
+        "[".repeat(deep),
+        "{".repeat(deep),
+        format!("{}1", "a = ".repeat(deep)),
+        format!("{}1", "-".repeat(deep)),
+        format!("{}1{}", "(".repeat(deep), ")".repeat(deep)),
+        format!("Evil {{ *f {{ ^{} }} }}", "(".repeat(deep / 2)),
+    ];
+    for source in cases {
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                let doc = Document::new(source.clone(), 1);
+                let path = Path::new("a.sc");
+                let uri = Url::parse("file:///a.sc").expect("a valid test uri");
+                let mut index = SymbolIndex::default();
+                index.index_file(path, &source);
+                let mut references = ReferenceIndex::default();
+                references.index_file(path, &source);
+                let whole = Range::new(Position::new(0, 0), Position::new(u32::MAX, 0));
+                let options = FormattingOptions {
+                    tab_size: 4,
+                    insert_spaces: true,
+                    ..Default::default()
+                };
+                assert!(!features::diagnostics::diagnostics(&doc, ENC).is_empty());
+                let _ = features::folding_range::folding_ranges(&doc);
+                let _ = features::symbols::document_symbols(&uri, &doc, ENC);
+                let _ = features::semantic_tokens::semantic_tokens(&doc, &index, ENC);
+                let _ = features::inlay_hints::inlay_hints(&doc, &index, whole, ENC);
+                let _ = features::formatting::formatting(&doc, &options, ENC);
+                for offset in [0, source.len() as u32 / 2, source.len() as u32] {
+                    let _ = features::hover::hover(&doc, &index, offset, ENC);
+                    let _ = features::completion::completion(&doc, &index, offset);
+                    let _ = features::signature_help::signature_help(&doc, &index, offset);
+                    let _ = features::document_highlight::document_highlight(
+                        &uri,
+                        &doc,
+                        &references,
+                        offset,
+                        ENC,
+                    );
+                    let position = doc.line_index.position(&doc.text, offset, ENC);
+                    let _ = features::selection_range::selection_ranges(&doc, &[position], ENC);
+                }
+            })
+            .expect("a thread")
+            .join()
+            .expect("no panic");
+    }
+}

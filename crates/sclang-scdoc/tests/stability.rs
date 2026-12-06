@@ -38,3 +38,32 @@ fn bytes_that_are_not_utf8_still_parse() {
         Some("Caf\u{fffd}")
     );
 }
+
+/// Nested tags deep enough to overflow the stack. The parser refuses the page
+/// instead, on a thread with the 2 MB stack the server indexes on.
+#[test]
+fn deep_nesting_is_refused_not_a_stack_overflow() {
+    let deep = 50_000;
+    let cases = [
+        "list:: ## ".repeat(deep),
+        "note:: ".repeat(deep),
+        "table:: ## ".repeat(deep),
+    ];
+    for source in cases {
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                for mode in [Mode::Full, Mode::Partial, Mode::Metadata] {
+                    let _ = parse(&source, mode);
+                    let _ = parse(
+                        format!("title:: T\nsummary:: s\ndescription::\n{source}"),
+                        mode,
+                    );
+                    let _ = parse(format!("section:: S\n{source}"), mode);
+                }
+            })
+            .expect("a thread")
+            .join()
+            .expect("no panic");
+    }
+}

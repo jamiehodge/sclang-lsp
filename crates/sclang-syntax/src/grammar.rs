@@ -506,6 +506,16 @@ fn expr_statement(p: &mut Parser) {
 /// A flat left-associative chain, since every binary operator shares one
 /// precedence level.
 pub(crate) fn expr(p: &mut Parser) -> Option<CompletedMarker> {
+    if !p.enter() {
+        p.skip_too_deep();
+        return None;
+    }
+    let result = binary_chain(p);
+    p.leave();
+    result
+}
+
+fn binary_chain(p: &mut Parser) -> Option<CompletedMarker> {
     let mut lhs = unary_expr(p)?;
 
     loop {
@@ -592,6 +602,16 @@ fn adverb(p: &mut Parser) {
 
 /// `'-' expr %prec UMINUS`, and `` '`' expr ``.
 fn unary_expr(p: &mut Parser) -> Option<CompletedMarker> {
+    if !p.enter() {
+        p.skip_too_deep();
+        return None;
+    }
+    let result = unary_or_postfix(p);
+    p.leave();
+    result
+}
+
+fn unary_or_postfix(p: &mut Parser) -> Option<CompletedMarker> {
     match p.current() {
         Minus => {
             let m = p.start();
