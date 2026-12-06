@@ -28,6 +28,7 @@ updates:
       crates:
         patterns: ['*']
 
+  # Dependabot's `npm` ecosystem also reads pnpm-lock.yaml, and updates it.
   - package-ecosystem: npm
     directory: /editors/vscode
     schedule:

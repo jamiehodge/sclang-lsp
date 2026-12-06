@@ -1,0 +1,31 @@
+# pnpm's supply-chain settings for the extension. pnpm reads these here, not
+# from .npmrc. Each is the strict choice, stated outright even where it is
+# already the default, so that a change of default cannot loosen it.
+
+# Install nothing published less than seven days ago. Compromised releases
+# are usually caught and pulled within days. In minutes.
+minimumReleaseAge: 10080
+
+# Fail if a package version is less trusted than the ones before it: published
+# without the provenance or trusted publisher its earlier versions had. That is
+# what a release made with a stolen token looks like.
+trustPolicy: no-downgrade
+# Exempt by exact version, after checking by hand. undici-types 6.21.0 was
+# published by its maintainer in November 2024, before the project attested
+# its releases; @types/node 20 pins it. A later release without provenance
+# would still fail.
+trustPolicyExclude:
+  - undici-types@6.21.0
+
+# A dependency of a dependency must come from the registry, never from a git
+# repository or a tarball URL.
+blockExoticSubdeps: true
+
+# No dependency runs code when it is installed, and one that wants to fails the
+# install until it is listed here. The two that ask do not need to: esbuild
+# finds its binary through an optional dependency, and vsce-sign only picks a
+# signing binary, which packaging never uses.
+strictDepBuilds: true
+allowBuilds:
+  esbuild: false
+  '@vscode/vsce-sign': false

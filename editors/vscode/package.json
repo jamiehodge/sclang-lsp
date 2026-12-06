@@ -174,15 +174,14 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile && npm run bundle",
     "compile": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\" && tsc -p ./",
     "bundle": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node16",
-    "bundle:dev": "npm run bundle -- --sourcemap",
+    "bundle:dev": "pnpm run bundle --sourcemap",
     "bundle-server": "node scripts/bundle-server.js",
-    "package": "npm run bundle-server && vsce package",
+    "package": "pnpm run compile && pnpm run bundle && pnpm run bundle-server && vsce package --no-dependencies",
     "watch": "tsc -watch -p ./",
-    "test": "npm run compile && node --test out/test/*.test.js",
-    "e2e": "npm run compile && node scripts/e2e-selection.js && node scripts/e2e-sclang.js"
+    "test": "pnpm run compile && node --test out/test/*.test.js",
+    "e2e": "pnpm run compile && node scripts/e2e-selection.js && node scripts/e2e-sclang.js"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
@@ -192,8 +191,21 @@
     "@types/vscode": "^1.75.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
+    "ovsx": "1.4.0",
     "typescript": "^5.4.0",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.3.2"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.22.0",
+      "onFail": "error"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "24.22.0",
+      "onFail": "download"
+    }
   }
 }

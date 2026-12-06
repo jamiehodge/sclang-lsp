@@ -28,7 +28,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test
 ```
 
-CI runs exactly these, plus the extension's own `npm test`. Clippy is pinned to
+CI runs exactly these, plus the extension's own `pnpm test`. Clippy is pinned to
 the Rust version in `rust-version`, not to `stable`, so that a new lint in a
 new toolchain does not turn an unrelated pull request red.
 
@@ -49,9 +49,18 @@ build is held to a few rules. CI enforces the first three with
   other code; a SHA cannot.
 - **Jobs take only the permissions they use.** The workflow default is none.
 - **No caches in the release workflow.** A cache is input nobody reviewed.
-- **Lockfiles are authoritative.** Cargo runs with `--locked` and npm with
-  `npm ci`. The extension's `.npmrc` turns install scripts off, so a
-  dependency cannot run code just by being installed.
+- **Lockfiles are authoritative.** Cargo runs with `--locked`, and pnpm
+  installs the lockfile exactly as committed.
+- **The extension uses pnpm, for its install-time checks.**
+  `editors/vscode/pnpm-workspace.yaml` refuses releases less than a week old,
+  packages published with less provenance than their earlier versions,
+  sub-dependencies from git or tarball URLs, and install scripts nobody has
+  reviewed. `package.json` pins pnpm and Node.js, and npm refuses to run
+  there. See [DEVELOPING.md](editors/vscode/DEVELOPING.md).
+- **Releases carry their provenance.** Every download is attested, and the
+  server binary records its own dependency list. The extension stores are
+  reached by trusted publishing, with no stored token. See
+  [PUBLISHING.md](editors/vscode/PUBLISHING.md).
 
 Dependabot proposes updates weekly and holds back anything published less than
 a week ago, which is when compromised releases are usually caught.
