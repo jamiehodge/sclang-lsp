@@ -18,11 +18,11 @@ use crate::features::find_references::local_references;
 use crate::line_index::PositionEncoding;
 use crate::references::{Occurrence, OccurrenceKind, ReferenceIndex};
 use crate::scope::locals_at;
-use lsp_types::{DocumentHighlight, DocumentHighlightKind, Url};
+use lsp_types::{DocumentHighlight, DocumentHighlightKind, Uri};
 use std::ops::Range;
 
 pub fn document_highlight(
-    uri: &Url,
+    uri: &Uri,
     doc: &Document,
     refs: &ReferenceIndex,
     offset: u32,

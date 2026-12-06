@@ -111,7 +111,7 @@ fn goto_definition_on_a_class_name() {
     let GotoDefinitionResponse::Scalar(location) = response else {
         panic!("expected exactly one definition");
     };
-    assert!(location.uri.path().ends_with("SinOsc.sc"));
+    assert!(location.uri.path().as_str().ends_with("SinOsc.sc"));
     // The name, not the doc comment above it.
     assert_eq!(location.range.start, Position::new(1, 0));
 }
@@ -127,7 +127,7 @@ fn goto_definition_on_a_class_side_selector_resolves_through_the_chain() {
         panic!("expected exactly one definition");
     };
     assert!(
-        location.uri.path().ends_with("UGen.sc"),
+        location.uri.path().as_str().ends_with("UGen.sc"),
         "{:?}",
         location.uri
     );
@@ -306,7 +306,7 @@ fn an_unknown_request_is_an_error_not_a_crash() {
     // handled, so it cannot stand in here.
     let id = h.send_request("textDocument/onTypeFormatting", serde_json::json!({}));
     let response = h.await_response(id);
-    assert!(response.error.is_some());
+    assert!(response.response_result.is_err());
 
     // The server is still alive and answering.
     let uri = h.open("Test.scd", "SinOsc.ar");
@@ -787,7 +787,7 @@ fn a_class_added_on_disk_is_indexed_without_being_opened() {
     let mut h = Harness::start("watch-create", &mini_library());
     let path = h.dir.join("Late.sc");
     std::fs::write(&path, "Late : Object {\n\tready { ^true }\n}\n").unwrap();
-    let uri = Url::from_file_path(&path).unwrap();
+    let uri = sclang_lsp::uri::from_path(&path).unwrap();
 
     h.send_notification(
         "workspace/didChangeWatchedFiles",
@@ -810,7 +810,7 @@ fn a_class_deleted_on_disk_leaves_the_index() {
     let mut h = Harness::start("watch-delete", &mini_library());
     let path = h.dir.join("Saw.sc");
     std::fs::remove_file(&path).unwrap();
-    let uri = Url::from_file_path(&path).unwrap();
+    let uri = sclang_lsp::uri::from_path(&path).unwrap();
 
     h.send_notification(
         "workspace/didChangeWatchedFiles",
@@ -965,7 +965,7 @@ fn malformed_params_are_answered_rather_than_ignored() {
     let mut h = Harness::start("bad-params", &mini_library());
     let id = h.send_request("textDocument/rename", serde_json::json!({}));
     let response = h.await_response(id);
-    assert!(response.error.is_some(), "{response:?}");
+    assert!(response.response_result.is_err(), "{response:?}");
 }
 
 #[test]
@@ -983,7 +983,9 @@ fn references_to_a_class_span_the_workspace() {
     );
     // The definition in SinOsc.sc and the use in the open buffer.
     assert!(found.len() >= 2, "{found:?}");
-    assert!(found.iter().any(|l| l.uri.path().ends_with("SinOsc.sc")));
+    assert!(found
+        .iter()
+        .any(|l| l.uri.path().as_str().ends_with("SinOsc.sc")));
     assert!(found.iter().any(|l| l.uri == uri));
 }
 
@@ -1040,7 +1042,9 @@ fn renaming_a_method_is_refused_with_a_reason() {
         }),
     );
     let response = h.await_response(id);
-    let error = response.error.expect("a refusal, not a silent null");
+    let error = response
+        .response_result
+        .expect_err("a refusal, not a silent null");
     assert!(
         error.message.contains("dispatches at run time"),
         "{}",
@@ -1061,7 +1065,7 @@ fn prepare_rename_refuses_before_the_box_opens() {
             "position": { "line": 0, "character": 8 },
         }),
     );
-    assert!(h.await_response(id).error.is_some());
+    assert!(h.await_response(id).response_result.is_err());
 
     // On the class: allowed, and it offers the current name.
     let response: PrepareRenameResponse = h.request(
@@ -1257,7 +1261,7 @@ fn chain(range: &SelectionRange) -> Vec<Range> {
 fn an_unsaved_buffer_is_a_document_like_any_other() {
     let mut h = Harness::start("untitled", &mini_library());
 
-    let uri = Url::parse("untitled:Untitled-1").unwrap();
+    let uri = "untitled:Untitled-1".parse::<Uri>().unwrap();
     h.send_notification(
         "textDocument/didOpen",
         serde_json::json!({
@@ -1419,7 +1423,7 @@ fn at(text: &str, needle: &str) -> (u32, u32) {
 }
 
 /// The buffer defines `Dog`; `Animal`, `Cat` and `Object` are in the library.
-fn dog(h: &mut Harness, body: &str) -> (Url, String) {
+fn dog(h: &mut Harness, body: &str) -> (Uri, String) {
     let text = format!("Dog : Animal {{\n\t{body}\n}}\n");
     (h.open("Dog.sc", &text), text)
 }
@@ -1437,7 +1441,7 @@ fn this_resolves_to_the_class_the_send_is_written_in() {
         panic!("expected exactly one definition, got {response:?}");
     };
     assert!(
-        location.uri.path().ends_with("Dog.sc"),
+        location.uri.path().as_str().ends_with("Dog.sc"),
         "{:?}",
         location.uri
     );
@@ -1455,7 +1459,7 @@ fn this_walks_up_to_the_superclass_when_the_class_does_not_define_it() {
         panic!("expected exactly one definition, got {response:?}");
     };
     assert!(
-        location.uri.path().ends_with("Animal.sc"),
+        location.uri.path().as_str().ends_with("Animal.sc"),
         "{:?}",
         location.uri
     );
@@ -1474,7 +1478,7 @@ fn super_starts_one_class_up() {
         panic!("expected exactly one definition, got {response:?}");
     };
     assert!(
-        location.uri.path().ends_with("Animal.sc"),
+        location.uri.path().as_str().ends_with("Animal.sc"),
         "{:?}",
         location.uri
     );
@@ -1559,7 +1563,7 @@ fn goto_definition_follows_an_inherited_slot_into_its_own_file() {
         panic!("expected exactly one definition, got {response:?}");
     };
     assert!(
-        location.uri.path().ends_with("Animal.sc"),
+        location.uri.path().as_str().ends_with("Animal.sc"),
         "{:?}",
         location.uri
     );
@@ -1602,7 +1606,7 @@ fn a_local_shadows_an_inherited_slot() {
 // Certainty: what may be rendered as though it were in the source
 // ---------------------------------------------------------------------------
 
-fn hints(h: &mut Harness, uri: &Url) -> Vec<InlayHint> {
+fn hints(h: &mut Harness, uri: &Uri) -> Vec<InlayHint> {
     h.request(
         "textDocument/inlayHint",
         serde_json::json!({
@@ -1665,7 +1669,7 @@ fn a_variable_carries_the_class_it_was_initialised_with() {
         panic!("expected exactly one definition, got {response:?}");
     };
     assert!(
-        location.uri.path().ends_with("Cat.sc"),
+        location.uri.path().as_str().ends_with("Cat.sc"),
         "{:?}",
         location.uri
     );
@@ -1687,7 +1691,15 @@ fn an_argument_default_does_not_give_the_argument_a_class() {
     };
     let files: Vec<_> = locations
         .iter()
-        .map(|l| l.uri.path().rsplit('/').next().unwrap().to_string())
+        .map(|l| {
+            l.uri
+                .path()
+                .as_str()
+                .rsplit('/')
+                .next()
+                .unwrap()
+                .to_string()
+        })
         .collect();
     assert!(files.contains(&"Animal.sc".to_string()), "{files:?}");
     assert!(files.contains(&"Cat.sc".to_string()), "{files:?}");
@@ -1698,7 +1710,7 @@ fn an_argument_default_does_not_give_the_argument_a_class() {
 // ---------------------------------------------------------------------------
 
 /// Completion labels in the order a client with nothing typed would show them.
-fn ranked(h: &mut Harness, uri: &Url, line: u32, column: u32) -> Vec<String> {
+fn ranked(h: &mut Harness, uri: &Uri, line: u32, column: u32) -> Vec<String> {
     let response: CompletionResponse = h.request_at("textDocument/completion", uri, line, column);
     let mut items = match response {
         CompletionResponse::Array(items) => items,
@@ -1752,7 +1764,7 @@ fn an_unknown_receiver_is_not_ranked_by_a_chain_it_does_not_have() {
     assert!(items.iter().all(|i| i.sort_text.is_none()), "{items:?}");
 }
 
-fn hover_text(h: &mut Harness, uri: &Url, line: u32, character: u32) -> String {
+fn hover_text(h: &mut Harness, uri: &Uri, line: u32, character: u32) -> String {
     let hover: Hover = h.request_at("textDocument/hover", uri, line, character);
     let HoverContents::Markup(markup) = hover.contents else {
         panic!("expected markup");
@@ -1846,7 +1858,7 @@ fn a_help_page_changed_on_disk_is_read_again() {
 
     h.send_notification(
         "workspace/didChangeWatchedFiles",
-        serde_json::json!({ "changes": [{ "uri": Url::from_file_path(&path).unwrap(), "type": 2 }] }),
+        serde_json::json!({ "changes": [{ "uri": sclang_lsp::uri::from_path(&path).unwrap(), "type": 2 }] }),
     );
 
     let text = hover_text(&mut h, &uri, 0, 2);
@@ -1897,8 +1909,8 @@ fn opening_help_writes_a_runnable_page_and_shows_it_at_the_entry() {
             "arguments": [{ "class": "SinOsc", "method": "kr", "classSide": true }],
         }),
     );
-    let uri = Url::parse(&result.expect("the page's uri")).unwrap();
-    let path = uri.to_file_path().unwrap();
+    let uri = result.expect("the page's uri").parse::<Uri>().unwrap();
+    let path = sclang_lsp::uri::to_path(&uri).unwrap();
     assert!(path.starts_with(h.dir.join("help-pages")), "{path:?}");
 
     let page = std::fs::read_to_string(&path).unwrap();
@@ -1953,5 +1965,5 @@ fn no_page_is_said_rather_than_opened() {
         serde_json::from_value(h.await_notification("window/showMessage")).unwrap();
     assert_eq!(message.message, "No help page for Saw.");
     let response = h.await_response(id);
-    assert_eq!(response.result, Some(serde_json::Value::Null));
+    assert_eq!(response.response_result.ok(), Some(serde_json::Value::Null));
 }

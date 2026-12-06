@@ -511,7 +511,7 @@ impl Server {
             );
             return None;
         }
-        let uri = Url::from_file_path(&path).ok()?;
+        let uri = crate::uri::from_path(&path)?;
 
         if self.shows_documents {
             let selection = page.line.map(|line| {
@@ -659,7 +659,7 @@ impl Server {
     /// An open buffer wins, always. The server owns document text, so what is
     /// on disk beneath an unsaved edit is the stale copy — and saving already
     /// re-indexes through `didSave`.
-    fn disk_changed(&mut self, uri: &Url, change: FileChangeType) {
+    fn disk_changed(&mut self, uri: &Uri, change: FileChangeType) {
         let path = uri_to_path(uri);
         if path.extension().is_some_and(|e| e == "schelp") {
             self.help_changed(&path, change);
@@ -720,7 +720,7 @@ impl Server {
     }
 
     /// Re-index one file from its buffer. Cheap: one file, one parse.
-    fn reindex(&mut self, uri: &Url) {
+    fn reindex(&mut self, uri: &Uri) {
         if let Some(doc) = self.docs.get(uri) {
             let path = uri_to_path(uri);
             self.index.index_file(&path, &doc.text);
@@ -731,7 +731,7 @@ impl Server {
         }
     }
 
-    fn publish(&self, uri: &Url) {
+    fn publish(&self, uri: &Uri) {
         let Some(doc) = self.docs.get(uri) else {
             return;
         };
@@ -739,7 +739,7 @@ impl Server {
         self.send_diagnostics(uri.clone(), diagnostics, Some(doc.version));
     }
 
-    fn send_diagnostics(&self, uri: Url, diagnostics: Vec<Diagnostic>, version: Option<i32>) {
+    fn send_diagnostics(&self, uri: Uri, diagnostics: Vec<Diagnostic>, version: Option<i32>) {
         let params = PublishDiagnosticsParams {
             uri,
             diagnostics,
@@ -862,7 +862,7 @@ fn roots_from(params: &InitializeParams) -> Roots {
         .unwrap_or_default();
 
     for uri in folders {
-        if let Ok(path) = uri.to_file_path() {
+        if let Some(path) = crate::uri::to_path(&uri) {
             roots.include.push(path);
         }
     }

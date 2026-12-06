@@ -7,7 +7,7 @@
 
 use crate::documents::{path_to_uri, Document, DocumentStore};
 use crate::line_index::{LineIndex, PositionEncoding};
-use lsp_types::{Location, Url};
+use lsp_types::{Location, Uri};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -29,7 +29,7 @@ impl<'a> Resolver<'a> {
     ///
     /// Locals never leave the buffer they are written in, so there is nothing
     /// to look up and no file to read.
-    pub fn in_document(&self, uri: &Url, doc: &Document, range: std::ops::Range<u32>) -> Location {
+    pub fn in_document(&self, uri: &Uri, doc: &Document, range: std::ops::Range<u32>) -> Location {
         Location {
             uri: uri.clone(),
             range: doc.line_index.range(&doc.text, range, self.enc),

@@ -15,7 +15,7 @@
 //! must return, and every range it returns must be one the editor can apply.
 //! What the answers *say* is the other tests' business.
 
-use lsp_types::{FormattingOptions, Position, Range, Url};
+use lsp_types::{FormattingOptions, Position, Range, Uri};
 use sclang_index::SymbolIndex;
 use sclang_lsp::documents::Document;
 use sclang_lsp::features;
@@ -54,7 +54,7 @@ const SAMPLES: &[&str] = &[
 fn exercise(source: &str) {
     let doc = Document::new(source.to_string(), 1);
     let path = Path::new("a.sc");
-    let uri = Url::parse("file:///a.sc").expect("a valid test uri");
+    let uri = "file:///a.sc".parse::<Uri>().expect("a valid test uri");
 
     let mut index = SymbolIndex::default();
     index.index_file(path, source);
@@ -228,7 +228,7 @@ fn deep_nesting_does_not_overflow_the_stack() {
             .spawn(move || {
                 let doc = Document::new(source.clone(), 1);
                 let path = Path::new("a.sc");
-                let uri = Url::parse("file:///a.sc").expect("a valid test uri");
+                let uri = "file:///a.sc".parse::<Uri>().expect("a valid test uri");
                 let mut index = SymbolIndex::default();
                 index.index_file(path, &source);
                 let mut references = ReferenceIndex::default();
