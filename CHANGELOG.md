@@ -3,7 +3,7 @@
 Notable changes, newest first. Versions follow [semver](https://semver.org),
 with the usual pre-1.0 caveat that the minor number carries breaking changes.
 
-## [Unreleased]
+## [0.15.0] — 2026-12-06
 
 ### Changed
 
@@ -764,6 +764,7 @@ First release.
   `sc_lexer`, symbol-for-symbol against the compiled class library, and
   selector-for-selector against a patched sclang's parse dump.
 
+[0.15.0]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.15.0
 [0.14.0]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.14.0
 [0.13.0]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.13.0
 [0.12.1]: https://github.com/jamiehodge/sclang-lsp/releases/tag/v0.12.1

@@ -96,7 +96,7 @@ dependencies = [
 
 [[package]]
 name = "sclang-index"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sclang-scdoc",
  "sclang-syntax",
@@ -104,7 +104,7 @@ dependencies = [
 
 [[package]]
 name = "sclang-lsp"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "crossbeam-channel",
  "lsp-server",
@@ -118,11 +118,11 @@ dependencies = [
 
 [[package]]
 name = "sclang-scdoc"
-version = "0.14.0"
+version = "0.15.0"
 
 [[package]]
 name = "sclang-syntax"
-version = "0.14.0"
+version = "0.15.0"
 
 [[package]]
 name = "serde"
