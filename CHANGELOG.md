@@ -11,22 +11,21 @@ with the usual pre-1.0 caveat that the minor number carries breaking changes.
   build provenance for every download, so a file can be traced to the commit
   and workflow run that built it: `gh attestation verify <file> --repo
   jamiehodge/sclang-lsp`.
-- **Ready for the extension stores.** Tagged releases can publish to the VS
-  Code Marketplace and Open VSX by trusted publishing: no stored token, and
-  each package's provenance checked before it is sent. Setup is in
-  [PUBLISHING.md](editors/vscode/PUBLISHING.md).
 - **A dependency list inside the server binary**, recorded by cargo-auditable,
   so `cargo audit bin`, osv-scanner, Trivy and Grype can check an installed
   copy against new advisories.
 
 ### Changed
 
+- **The VS Code extension has its own repository**,
+  [sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode), and its
+  own release cycle. It bundles a release of this server, pinned by checksum
+  and checked against its provenance. Releases here no longer include `.vsix`
+  files.
 - **A harder build.** Workflow actions are pinned to commit SHAs, jobs hold
   only the permissions they use, release builds use no caches, Cargo builds
   with `--locked`, and CI checks the dependency
-  tree with cargo-deny and the workflows with zizmor. The extension builds
-  with pnpm, which refuses week-old releases, provenance downgrades, git and
-  tarball sub-dependencies, and unreviewed install scripts. Dependabot proposes
+  tree with cargo-deny and the workflows with zizmor. Dependabot proposes
   updates a week after they are published. Details in
   [CONTRIBUTING.md](CONTRIBUTING.md#changing-a-workflow-or-a-dependency).
 - `url` 2.5.9, for RUSTSEC-2026-0592. The server never calls the affected

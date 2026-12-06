@@ -1439,9 +1439,10 @@ mod tests {
 
     #[test]
     fn the_guided_tour_is_well_formed() {
-        // Real code, committed to the repository, and written to exercise
-        // every feature rather than this one.
-        let source = include_str!("../../../../editors/vscode/sample.scd");
+        // Real code, written to exercise every feature rather than this one:
+        // the VS Code extension's guided tour, copied here when it moved to
+        // its own repository.
+        let source = include_str!("../../tests/fixtures/sample.scd");
         well_formed(source, sclang_syntax::Mode::Script);
     }
 }

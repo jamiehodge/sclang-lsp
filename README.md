@@ -56,19 +56,11 @@ everything else points at it directly.
 
 ### VS Code
 
-Download the `.vsix` for your platform from the
-[releases page](../../releases) and install it:
-
-```bash
-code --install-extension sclang-lsp-darwin-arm64.vsix
-```
-
-The server is bundled inside, so there is nothing to configure and
-SuperCollider itself is only needed if you want to run code. The extension adds
-evaluation and a post window too — see [its README](editors/vscode/README.md).
-
-Not on the Marketplace yet. To build it yourself, see
-[DEVELOPING.md](editors/vscode/DEVELOPING.md).
+The extension lives in its own repository,
+[sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode), and
+bundles a release of this server, so there is nothing to configure.
+SuperCollider itself is needed only to run code. The extension adds evaluation
+and a post window too — see [its README](https://github.com/jamiehodge/sclang-lsp-vscode#readme).
 
 > Disable any other SuperCollider extension first. Two extensions contributing
 > the `supercollider` language means two servers answering every request.
@@ -169,7 +161,7 @@ and carries a signed record of the commit and workflow run that built it. To
 check one with the GitHub CLI:
 
 ```bash
-gh attestation verify sclang-lsp-darwin-arm64.vsix --repo jamiehodge/sclang-lsp
+gh attestation verify sclang-lsp-aarch64-apple-darwin.tar.gz --repo jamiehodge/sclang-lsp
 ```
 
 ## Configuration
@@ -324,7 +316,7 @@ meant anything.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — the design decisions behind the topology
 - [CONTRIBUTING.md](CONTRIBUTING.md) — building, testing, and where the bar is
 - [CHANGELOG.md](CHANGELOG.md) — what changed and when
-- [`editors/vscode`](editors/vscode) — the extension, and running code
+- [sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode) — the VS Code extension, and running code
 - [`editors/claude-code`](editors/claude-code) — the Claude Code plugin
 
 ## License

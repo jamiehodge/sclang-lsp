@@ -1,5 +1,5 @@
-# Version updates for the three things this repository depends on: the
-# actions its workflows run, its crates, and the extension's npm packages.
+# Version updates for the two things this repository depends on: the actions
+# its workflows run, and its crates.
 #
 # `cooldown` holds back any release younger than a week. Compromised packages
 # are usually found and pulled within days of publication, so waiting means
@@ -26,15 +26,4 @@ updates:
       default-days: 7
     groups:
       crates:
-        patterns: ['*']
-
-  # Dependabot's `npm` ecosystem also reads pnpm-lock.yaml, and updates it.
-  - package-ecosystem: npm
-    directory: /editors/vscode
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    groups:
-      npm:
         patterns: ['*']
