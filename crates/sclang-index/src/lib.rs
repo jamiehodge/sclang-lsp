@@ -222,22 +222,8 @@ impl SymbolIndex {
             .unwrap_or_default()
     }
 
-    /// Class names beginning with `prefix`, for completing a class name.
-    pub fn classes_with_prefix(&self, prefix: &str) -> Vec<&Class> {
-        self.classes
-            .range(prefix.to_string()..)
-            .take_while(|(name, _)| name.starts_with(prefix))
-            .map(|(_, c)| c)
-            .collect()
-    }
-
-    /// Distinct method names beginning with `prefix`, for completing a
-    /// selector when the receiver is unknown.
-    pub fn method_names_with_prefix(&self, prefix: &str) -> Vec<&str> {
-        self.by_name
-            .range(prefix.to_string()..)
-            .take_while(|(name, _)| name.starts_with(prefix))
-            .map(|(name, _)| name.as_str())
-            .collect()
+    /// Every distinct method name, in order.
+    pub fn method_names(&self) -> impl Iterator<Item = &str> {
+        self.by_name.keys().map(String::as_str)
     }
 }

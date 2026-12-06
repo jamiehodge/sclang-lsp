@@ -281,18 +281,10 @@ fn implementors_answers_who_defines_a_selector() {
 }
 
 #[test]
-fn prefix_queries_drive_completion() {
-    let ix = one("SinOsc { } SinOscFB { } Saw { } Foo { playThing { ^1 } playOther { ^2 } }");
-    let classes: Vec<_> = ix
-        .classes_with_prefix("SinOsc")
-        .iter()
-        .map(|c| c.name.as_str())
-        .collect();
-    assert_eq!(classes, ["SinOsc", "SinOscFB"]);
-    assert_eq!(
-        ix.method_names_with_prefix("play"),
-        ["playOther", "playThing"]
-    );
+fn method_names_are_distinct_and_in_order() {
+    let ix = one("Foo { playThing { ^1 } playOther { ^2 } } Bar { playThing { ^3 } }");
+    let names: Vec<_> = ix.method_names().collect();
+    assert_eq!(names, ["playOther", "playThing"]);
 }
 
 // =====================================================================

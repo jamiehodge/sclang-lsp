@@ -115,13 +115,13 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
 
     match context {
         Context::ClassName { prefix } => {
-            for class in index.classes_with_prefix(&prefix) {
-                if items.len() >= LIMIT {
-                    truncated = true;
-                    break;
-                }
-                items.push(class_item(class));
-            }
+            let (classes, cut) = best_matches(index.classes(), |c| &c.name, &prefix, LIMIT);
+            items.extend(classes.into_iter().map(|c| {
+                let mut item = class_item(c);
+                item.sort_text = Some(ranked(&c.name, &prefix, &c.name));
+                item
+            }));
+            truncated = cut;
         }
         Context::Selector { prefix, receiver } => match receiver {
             Receiver::Class(name) => {
@@ -134,42 +134,43 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
                 let chain = chain_of(index, &name);
                 let borrowed = index.methods_visible_on("Class", MethodKind::Instance);
                 let groups = [(own, &chain[..], 0), (borrowed, &[][..], chain.len())];
-
-                'groups: for (methods, chain, base) in groups {
-                    for m in methods {
-                        if !m.name.starts_with(&prefix) {
-                            continue;
-                        }
-                        if items.len() >= LIMIT {
-                            truncated = true;
-                            break 'groups;
-                        }
-                        let mut item = method_item(m, Some(&name));
-                        item.sort_text = Some(rank(base + depth(chain, &m.owner), &m.name));
-                        items.push(item);
-                    }
+                let candidates = groups.into_iter().flat_map(|(methods, chain, base)| {
+                    methods
+                        .into_iter()
+                        .map(move |m| (m, base + depth(chain, &m.owner)))
+                });
+                let (methods, cut) = best_matches(candidates, |(m, _)| &m.name, &prefix, LIMIT);
+                for (m, depth) in methods {
+                    let mut item = method_item(m, Some(&name));
+                    item.sort_text = Some(ranked(&m.name, &prefix, &rank(depth, &m.name)));
+                    items.push(item);
                 }
+                truncated = cut;
             }
             // An instance answers instance-side methods, its superclasses'
             // included. This is the difference between `Pbind(...).p` offering
             // Pbind's own `play`, and offering every `play` in the image.
             Receiver::Instance { class: name, .. } => {
                 let chain = chain_of(index, &name);
-                for m in index.methods_visible_on(&name, MethodKind::Instance) {
-                    if !m.name.starts_with(&prefix) {
-                        continue;
-                    }
-                    if items.len() >= LIMIT {
-                        truncated = true;
-                        break;
-                    }
+                let visible = index.methods_visible_on(&name, MethodKind::Instance);
+                let (methods, cut) = best_matches(visible, |m| &m.name, &prefix, LIMIT);
+                for m in methods {
                     let mut item = method_item(m, Some(&name));
-                    item.sort_text = Some(rank(depth(&chain, &m.owner), &m.name));
+                    let depth = rank(depth(&chain, &m.owner), &m.name);
+                    item.sort_text = Some(ranked(&m.name, &prefix, &depth));
                     items.push(item);
                 }
+                truncated = cut;
             }
             Receiver::Unknown => {
-                truncated = push_selectors_by_name(index, &prefix, &mut items);
+                truncated = push_selectors_by_name(index, &prefix, LIMIT, &mut items);
+                // With nothing typed every name matches equally, and the
+                // client's own ordering stands.
+                if !prefix.is_empty() {
+                    for item in &mut items {
+                        item.sort_text = Some(ranked(&item.label, &prefix, &item.label));
+                    }
+                }
             }
         },
         Context::Bare { prefix } => {
@@ -180,7 +181,7 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
             let root = &doc.parse().root;
             let locals = locals_at(root, &doc.text, offset);
             for local in &locals {
-                if local.name.starts_with(&prefix) {
+                if matches(&local.name, &prefix) {
                     items.push(local_item(local));
                 }
             }
@@ -189,7 +190,7 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
             // only way they are offered at all.
             if let Some(owner) = enclosing_class_at(root, &doc.text, offset) {
                 for slot in class_slots(index, &owner) {
-                    if slot.var.name.starts_with(&prefix)
+                    if matches(&slot.var.name, &prefix)
                         && !locals.iter().any(|l| l.name == slot.var.name)
                     {
                         items.push(slot_item(&slot));
@@ -197,14 +198,17 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
                 }
             }
             let before = items.len();
-            truncated = push_selectors_by_name(index, &prefix, &mut items);
+            let room = LIMIT.saturating_sub(before);
+            truncated = push_selectors_and_classes(index, &prefix, room, &mut items);
             // Rank the two groups rather than letting the client interleave
             // them alphabetically, which would bury a local among globals.
             for (i, item) in items.iter_mut().enumerate() {
                 if item.sort_text.is_some() {
                     continue; // a keyword argument, already ranked
                 }
-                item.sort_text = Some(format!("{}{}", if i < before { 1 } else { 2 }, item.label));
+                let group = if i < before { 1 } else { 2 };
+                let key = ranked(&item.label, &prefix, &item.label);
+                item.sort_text = Some(format!("{group}{key}"));
             }
         }
         // Directly after `(`, with nothing typed. Not a token the classifier
@@ -220,36 +224,154 @@ pub fn completion(doc: &Document, index: &SymbolIndex, offset: u32) -> Completio
     })
 }
 
+/// How well a name matches what has been typed. Lower is better.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Match {
+    /// `Sin` in `SinOsc`
+    Prefix,
+    /// `sin` in `SinOsc`
+    PrefixIgnoringCase,
+    /// `osc` in `SinOsc`, `lowpass` in `BLowPass4`: a word inside the name
+    Word,
+}
+
+/// Whether `typed` matches `name`, and how well.
+///
+/// Case is ignored, and the typed text may also start at a word inside a
+/// camelCase name, so typing `lowpass` finds `BLowPass4` without knowing that
+/// it starts with a `B`.
+/// Clients filter fuzzily, but only among the items they were sent: whatever
+/// is filtered out here, the user can never see.
+///
+/// Matching mid-word (`p` in `stop`) would offer most of the library for every
+/// letter typed, so it is not done.
+fn match_quality(name: &str, typed: &str) -> Option<Match> {
+    if name.starts_with(typed) {
+        return Some(Match::Prefix);
+    }
+    let (name, typed) = (name.as_bytes(), typed.as_bytes());
+    if name.len() < typed.len() {
+        return None;
+    }
+    let at = |i: usize| name[i..i + typed.len()].eq_ignore_ascii_case(typed);
+    if at(0) {
+        return Some(Match::PrefixIgnoringCase);
+    }
+    (1..=name.len() - typed.len())
+        .any(|i| starts_word(name, i) && at(i))
+        .then_some(Match::Word)
+}
+
+fn matches(name: &str, typed: &str) -> bool {
+    match_quality(name, typed).is_some()
+}
+
+/// A sort key that puts better matches first, then orders by `rest`.
+///
+/// The ranking has to reach the client, not just decide what survives the
+/// cut: an editor that orders by `sortText` would otherwise list `BLowPass4`
+/// above `lowFreq` for `low`, because `B` sorts before `l`.
+fn ranked(name: &str, typed: &str, rest: &str) -> String {
+    let quality = match_quality(name, typed).map_or(9, |q| q as u8);
+    format!("{quality}{rest}")
+}
+
+/// Whether a word starts at byte `i` of a camelCase name: `Osc` in `SinOsc`,
+/// `Low` in `BLowPass` (the last capital before lowercase ends an acronym),
+/// `Noise` in `LFNoise0`, `0` in `LFNoise0`, `freq` in `my_freq`.
+fn starts_word(name: &[u8], i: usize) -> bool {
+    let (prev, cur) = (name[i - 1], name[i]);
+    let next_lower = name.get(i + 1).is_some_and(u8::is_ascii_lowercase);
+    if cur.is_ascii_uppercase() {
+        !prev.is_ascii_uppercase() || next_lower
+    } else if cur.is_ascii_digit() {
+        !prev.is_ascii_digit()
+    } else {
+        cur.is_ascii_alphabetic() && !prev.is_ascii_alphanumeric()
+    }
+}
+
+/// The candidates whose name matches `typed`, best matches first and otherwise
+/// in the order given, at most `limit` of them, and whether any were left out.
+fn best_matches<T>(
+    candidates: impl IntoIterator<Item = T>,
+    name: impl Fn(&T) -> &str,
+    typed: &str,
+    limit: usize,
+) -> (Vec<T>, bool) {
+    let mut found: Vec<_> = candidates
+        .into_iter()
+        .filter_map(|c| Some((match_quality(name(&c), typed)?, c)))
+        .collect();
+    // Stable, so equal matches keep the index's order.
+    found.sort_by_key(|(quality, _)| *quality);
+    let truncated = found.len() > limit;
+    found.truncate(limit);
+    (found.into_iter().map(|(_, c)| c).collect(), truncated)
+}
+
 /// Offer one item per distinct selector name, not one per implementor.
 ///
 /// `postln` is defined on dozens of classes; a user choosing it does not want
 /// to choose which class's copy.
 fn push_selectors_by_name(
     index: &SymbolIndex,
-    prefix: &str,
+    typed: &str,
+    limit: usize,
     items: &mut Vec<CompletionItem>,
 ) -> bool {
-    for name in index.method_names_with_prefix(prefix) {
-        if items.len() >= LIMIT {
-            return true;
-        }
-        let implementors = index.implementors(name);
-        let Some(first) = implementors.first() else {
-            continue;
-        };
-        let mut item = method_item(first, None);
-        if implementors.len() > 1 {
-            item.detail = Some(format!(
-                "{}  (+{} more)",
-                first.signature(),
-                implementors.len() - 1
-            ));
-            // Which implementor's help to show is a guess, so none is.
-            item.data = None;
-        }
-        items.push(item);
+    let (names, truncated) = best_matches(index.method_names(), |n| n, typed, limit);
+    items.extend(names.into_iter().filter_map(|n| selector_item(index, n)));
+    truncated
+}
+
+/// Selectors by name, and class names: a bare word can start either. Both are
+/// ranked together, so a good class match is not crowded out by thousands of
+/// selectors, or the other way round.
+fn push_selectors_and_classes(
+    index: &SymbolIndex,
+    typed: &str,
+    limit: usize,
+    items: &mut Vec<CompletionItem>,
+) -> bool {
+    enum Global<'a> {
+        Selector(&'a str),
+        Class(&'a sclang_index::Class),
     }
-    false
+    impl Global<'_> {
+        fn name(&self) -> &str {
+            match self {
+                Global::Selector(name) => name,
+                Global::Class(class) => &class.name,
+            }
+        }
+    }
+    let candidates =
+        (index.method_names().map(Global::Selector)).chain(index.classes().map(Global::Class));
+    let (globals, truncated) = best_matches(candidates, Global::name, typed, limit);
+    for global in globals {
+        match global {
+            Global::Selector(name) => items.extend(selector_item(index, name)),
+            Global::Class(class) => items.push(class_item(class)),
+        }
+    }
+    truncated
+}
+
+fn selector_item(index: &SymbolIndex, name: &str) -> Option<CompletionItem> {
+    let implementors = index.implementors(name);
+    let first = implementors.first()?;
+    let mut item = method_item(first, None);
+    if implementors.len() > 1 {
+        item.detail = Some(format!(
+            "{}  (+{} more)",
+            first.signature(),
+            implementors.len() - 1
+        ));
+        // Which implementor's help to show is a guess, so none is.
+        item.data = None;
+    }
+    Some(item)
 }
 
 /// Offer `name:` for each parameter of the call the cursor is inside.
@@ -279,7 +401,7 @@ fn push_keyword_args(
 
     for arg in &method.args {
         // A `...rest` parameter cannot be passed by name.
-        if arg.is_rest || !arg.name.starts_with(prefix) {
+        if arg.is_rest || !matches(&arg.name, prefix) {
             continue;
         }
         items.push(CompletionItem {
@@ -354,9 +476,11 @@ fn depth(chain: &[String], owner: &str) -> usize {
 /// `Object`, and a correctly narrowed list of 441 is indistinguishable from an
 /// unnarrowed one at a glance.
 ///
-/// Only decides the order with nothing typed yet, which is exactly when there
-/// is no better signal: once there is a prefix the client's own match scoring
-/// leads, and `play` beating `pause` on quality is what you want.
+/// With nothing typed, it decides the order alone. Once there is a prefix,
+/// `ranked` puts match quality in front of it, so depth orders only among
+/// equally good matches; a client that scores matches itself, as VS Code and
+/// Helix do, may reorder those again, and `play` beating `pause` on quality is
+/// what you want.
 fn rank(depth: usize, name: &str) -> String {
     format!("{:02}{name}", depth.min(99))
 }
@@ -555,6 +679,125 @@ mod tests {
         let doc = Document::new("S".into(), 1);
         let got = labels(&completion(&doc, &index, 1));
         assert_eq!(got, vec!["Saw".to_string(), "SinOsc".to_string()]);
+    }
+
+    #[test]
+    fn matching_ignores_case_and_finds_words_inside_names() {
+        use Match::*;
+        let cases = [
+            ("SinOsc", "Sin", Some(Prefix)),
+            ("SinOsc", "", Some(Prefix)),
+            ("SinOsc", "sin", Some(PrefixIgnoringCase)),
+            ("SinOsc", "osc", Some(Word)),
+            ("SinOsc", "Osc", Some(Word)),
+            ("BLowPass4", "lowpass", Some(Word)),
+            ("BLowPass4", "pass", Some(Word)),
+            ("BLowPass4", "4", Some(Word)),
+            ("LFNoise0", "noise", Some(Word)),
+            ("LPF", "lpf", Some(PrefixIgnoringCase)),
+            ("my_freq", "freq", Some(Word)),
+            // inside a word: too loose to be useful
+            ("stop", "p", None),
+            ("SinOsc", "nos", None),
+            ("LFNoise0", "fnoise", None),
+            ("Saw", "SawDPW", None),
+        ];
+        for (name, typed, want) in cases {
+            assert_eq!(match_quality(name, typed), want, "{typed:?} in {name:?}");
+        }
+    }
+
+    #[test]
+    fn class_names_match_without_their_first_letter_or_case() {
+        let index = index_of(&[(
+            "lib.sc",
+            "Object { } BLowPass4 : Object { } LowPassFilter : Object { } Saw : Object { }",
+        )]);
+        let doc = Document::new("LowPass".into(), 1);
+        let got = labels(&completion(&doc, &index, 7));
+        // The prefix match first, in the list and in its sort text.
+        assert_eq!(got, ["LowPassFilter", "BLowPass4"]);
+
+        let doc = Document::new("Lowpass".into(), 1);
+        let got = labels(&completion(&doc, &index, 7));
+        assert_eq!(got, ["LowPassFilter", "BLowPass4"]);
+    }
+
+    /// Labels in the order a client that sorts by `sortText` shows them.
+    fn by_sort_text(r: &CompletionResponse) -> Vec<String> {
+        let CompletionResponse::List(list) = r else {
+            panic!("expected a list");
+        };
+        let mut items: Vec<_> = list.items.iter().collect();
+        items.sort_by_key(|i| i.sort_text.as_deref().unwrap_or(&i.label));
+        items.iter().map(|i| i.label.clone()).collect()
+    }
+
+    #[test]
+    fn prefix_matches_sort_above_word_matches() {
+        let index = index_of(&[(
+            "lib.sc",
+            "Object { lowFreq { ^1 } passAll { ^1 } } \
+             BLowPass4 : Object { bandPass { ^1 } } LowPassFilter : Object { }",
+        )]);
+        let cases = [
+            // a bare word: selectors and classes together
+            ("low", 3, vec!["lowFreq", "LowPassFilter", "BLowPass4"]),
+            // a class name
+            ("LowPass", 7, vec!["LowPassFilter", "BLowPass4"]),
+            // a known receiver: an inherited prefix match beats an own word match
+            ("BLowPass4.new.pass", 18, vec!["passAll", "bandPass"]),
+            // an unknown receiver
+            ("x.pass", 6, vec!["passAll", "bandPass"]),
+        ];
+        for (text, offset, want) in cases {
+            let doc = Document::new(text.into(), 1);
+            assert_eq!(
+                by_sort_text(&completion(&doc, &index, offset)),
+                want,
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_lowercase_word_also_offers_classes() {
+        // `lowpass` lexes as an identifier, not a class name, but a class is
+        // what someone typing it is looking for.
+        let index = index_of(&[(
+            "lib.sc",
+            "Object { lowFreq { ^1 } } BLowPass4 : Object { } Saw : Object { }",
+        )]);
+        let doc = Document::new("lowpass".into(), 1);
+        assert_eq!(labels(&completion(&doc, &index, 7)), ["BLowPass4"]);
+
+        let doc = Document::new("low".into(), 1);
+        let got = labels(&completion(&doc, &index, 3));
+        assert!(got.contains(&"lowFreq".to_string()), "{got:?}");
+        assert!(got.contains(&"BLowPass4".to_string()), "{got:?}");
+        assert!(!got.contains(&"Saw".to_string()), "{got:?}");
+    }
+
+    #[test]
+    fn selectors_match_ignoring_case() {
+        let index = index_of(&[("lib.sc", "A { postln { ^1 } plotTree { ^2 } }")]);
+        let doc = Document::new("x.tree".into(), 1);
+        assert_eq!(labels(&completion(&doc, &index, 6)), ["plotTree"]);
+    }
+
+    #[test]
+    fn truncation_keeps_the_best_matches() {
+        let names: Vec<String> = (0..LIMIT + 5).map(|i| format!("AFoo{i}")).collect();
+        let (kept, truncated) = best_matches(
+            names.iter().map(String::as_str).chain(["FooLast"]),
+            |n| n,
+            "foo",
+            LIMIT,
+        );
+        assert!(truncated);
+        assert_eq!(kept.len(), LIMIT);
+        // The one prefix match is kept although it comes last.
+        assert_eq!(kept[0], "FooLast");
     }
 
     #[test]
