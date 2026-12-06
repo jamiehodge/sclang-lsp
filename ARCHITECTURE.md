@@ -134,8 +134,8 @@ a client without one gets highlighting it otherwise has no source for. That is
 also why the capability is advertised unconditionally rather than per editor:
 a client that does not consume semantic tokens never sends the request.
 
-`editors/vscode` is now the second kind: the server is the only thing that
-decides what colour anything is there. Its TextMate grammar went from 171 lines
+The [VS Code extension](https://github.com/jamiehodge/sclang-lsp-vscode) is the
+second kind: there, the server alone decides what colour anything is. Its TextMate grammar went from 171 lines
 to five rules, and the five that remain colour nothing anyone sees — semantic
 tokens cover the same ranges and win.
 
@@ -192,8 +192,10 @@ spawns sclang itself and keeps it entirely separate from this server. In
 Neovim and Emacs, scnvim and scel already do exactly that, and offer no
 language intelligence — the two halves fit together without overlapping.
 
-`editors/vscode` is the worked example. It owns an sclang, writes to its stdin
-and reads its stdout, and the server is not in that path. What crosses between
+The VS Code extension is the worked example. It owns an sclang, writes to its
+stdin and reads its stdout, and the server is not in that path. The two are
+released separately, from separate repositories, and that is the same line
+drawn again. What crosses between
 the halves is one request in the other direction: *what region is the cursor
 in*, which is a question about syntax rather than about execution, and is
 answered by the standard `textDocument/selectionRange`. Counting parentheses in

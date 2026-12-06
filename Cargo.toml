@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sclang-index","crates/sclang-lsp","crates/sclang-scdoc","crates/sclang-syntax"]
+members = ["crates/*"]
 
 [workspace.package]
 version = "0.13.0"
@@ -14,3 +14,16 @@ categories = ["development-tools"]
 # Not on crates.io. Also lets `cargo deny` treat these crates as private:
 # their path dependencies and GPL licence are this project's, not a dependency's.
 publish = false
+
+# Every dependency's version, in one place. Each crate names what it uses with
+# `<name>.workspace = true`, so two crates can't drift onto different versions.
+[workspace.dependencies]
+sclang-index = { path = "crates/sclang-index" }
+sclang-scdoc = { path = "crates/sclang-scdoc" }
+sclang-syntax = { path = "crates/sclang-syntax" }
+
+crossbeam-channel = "0.5"
+lsp-server = "0.7"
+lsp-types = "0.95"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -17,8 +17,11 @@ No SuperCollider install is needed. The test suite is hermetic: every test that
 needs a class library builds one in a temp directory, so the platform defaults
 are never consulted.
 
-For the VS Code extension, see
-[`editors/vscode/DEVELOPING.md`](editors/vscode/DEVELOPING.md).
+The VS Code extension has its own repository,
+[sclang-lsp-vscode](https://github.com/jamiehodge/sclang-lsp-vscode), and its own guide to
+working on it. To try a change to the server in VS Code, clone that repository
+beside this one and don't fetch a server into it. The extension then runs the
+`target/release` or `target/debug` build it finds here.
 
 ## Before you open a pull request
 
@@ -28,7 +31,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test
 ```
 
-CI runs exactly these, plus the extension's own `pnpm test`. Clippy is pinned to
+CI runs exactly these. Clippy is pinned to
 the Rust version in `rust-version`, not to `stable`, so that a new lint in a
 new toolchain does not turn an unrelated pull request red.
 
@@ -49,18 +52,12 @@ build is held to a few rules. CI enforces the first three with
   other code; a SHA cannot.
 - **Jobs take only the permissions they use.** The workflow default is none.
 - **No caches in the release workflow.** A cache is input nobody reviewed.
-- **Lockfiles are authoritative.** Cargo runs with `--locked`, and pnpm
-  installs the lockfile exactly as committed.
-- **The extension uses pnpm, for its install-time checks.**
-  `editors/vscode/pnpm-workspace.yaml` refuses releases less than a week old,
-  packages published with less provenance than their earlier versions,
-  sub-dependencies from git or tarball URLs, and install scripts nobody has
-  reviewed. `package.json` pins pnpm and Node.js, and npm refuses to run
-  there. See [DEVELOPING.md](editors/vscode/DEVELOPING.md).
+- **Lockfiles are authoritative.** Cargo runs with `--locked`.
 - **Releases carry their provenance.** Every download is attested, and the
-  server binary records its own dependency list. The extension stores are
-  reached by trusted publishing, with no stored token. See
-  [PUBLISHING.md](editors/vscode/PUBLISHING.md).
+  server binary records its own dependency list. The VS Code extension bundles
+  a release only if its provenance names this repository's `release.yml` and
+  the release's tag. Rename the workflow, or build a release any other way,
+  and the extension can no longer take it.
 
 Dependabot proposes updates weekly and holds back anything published less than
 a week ago, which is when compromised releases are usually caught.
@@ -73,7 +70,6 @@ a week ago, which is when compromised releases are usually caught.
 | `crates/sclang-index` | Classes, methods and their locations |
 | `crates/sclang-scdoc` | The help-file format, SCDoc |
 | `crates/sclang-lsp` | The server, and one module per LSP request |
-| `editors/vscode` | The extension |
 | `oracle/` | Differential checks against a real sclang |
 
 ## Changing the lexer or parser

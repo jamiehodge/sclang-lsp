@@ -65,8 +65,8 @@ reported as it would be in an editor.
 
 Completion, signature help, inlay hints and diagnostics are all implemented by
 the server, but they are driven by an editor rather than requested by an agent,
-so Claude does not use them. Nothing here runs SuperCollider code either — see
-the [VS Code extension](../vscode) for that.
+so Claude does not use them. Nothing here runs SuperCollider code either; the
+[VS Code extension](https://github.com/jamiehodge/sclang-lsp-vscode) does that.
 
 ## License
 
