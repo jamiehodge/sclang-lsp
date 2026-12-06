@@ -23,6 +23,9 @@ use crate::line_index::PositionEncoding;
 use lsp_types::{FormattingOptions, Position, Range, TextEdit};
 use sclang_syntax::{indent_columns, leading_whitespace, IndentStyle, SyntaxKind};
 
+/// The widest tab honoured. No editor offers more than 8 by default.
+const MAX_TAB_SIZE: u32 = 16;
+
 /// Re-indent a whole document.
 pub fn formatting(
     doc: &Document,
@@ -63,7 +66,9 @@ fn edits(
     }
 
     let style = IndentStyle {
-        tab_size: options.tab_size,
+        // The client's number, which can come from a workspace's own
+        // settings. Unbounded, `u32::MAX` asked for a 4 GB string per line.
+        tab_size: options.tab_size.min(MAX_TAB_SIZE),
         insert_spaces: options.insert_spaces,
     };
     let targets = indent_columns(&doc.text, doc.parse(), style);
@@ -227,6 +232,23 @@ mod tests {
         let edits = range_formatting(&doc, range, &options(), PositionEncoding::Utf16).unwrap();
         assert_eq!(edits.len(), 1, "line 2 was not selected: {edits:?}");
         assert_eq!(edits[0].range.start.line, 1, "{edits:?}");
+    }
+
+    #[test]
+    fn an_absurd_tab_size_is_capped() {
+        let source = "(\nvar x = 1;\n)\n";
+        let doc = Document::with_mode(source.to_string(), 1, Mode::Script);
+        let options = FormattingOptions {
+            tab_size: u32::MAX,
+            insert_spaces: true,
+            ..Default::default()
+        };
+        let edits = formatting(&doc, &options, PositionEncoding::Utf16).unwrap();
+        assert_eq!(
+            edits[0].new_text,
+            " ".repeat(MAX_TAB_SIZE as usize),
+            "{edits:?}"
+        );
     }
 
     #[test]
