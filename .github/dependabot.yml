@@ -24,6 +24,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Minor and patch releases come together; a major one comes alone, so it
+    # cannot hold up the rest.
     groups:
       crates:
         patterns: ['*']
+        update-types: [minor, patch]
