@@ -125,7 +125,16 @@ jobs:
           pnpm run compile
           pnpm run bundle
           node scripts/bundle-server.js "$GITHUB_WORKSPACE/target/$TARGET/release"
+          node scripts/copy-changelog.js
+          # The README's relative links point at files beside it in this
+          # directory, so they are rewritten against it, at the tag being
+          # released: the store page links to the code it shipped. The
+          # changelog is the repository's, copied in because vsce reads only
+          # from this directory; its links are absolute.
+          BASE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          DIR="$GITHUB_REF_NAME/editors/vscode/"
           pnpm exec vsce package --no-dependencies --target "$VSCODE_TARGET" \
+            --baseContentUrl "$BASE/blob/$DIR" --baseImagesUrl "$BASE/raw/$DIR" \
             --out "$GITHUB_WORKSPACE/sclang-lsp-$VSCODE_TARGET.vsix"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

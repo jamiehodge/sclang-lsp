@@ -178,7 +178,7 @@
     "bundle": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node16",
     "bundle:dev": "pnpm run bundle --sourcemap",
     "bundle-server": "node scripts/bundle-server.js",
-    "package": "pnpm run compile && pnpm run bundle && pnpm run bundle-server && vsce package --no-dependencies",
+    "package": "pnpm run compile && pnpm run bundle && pnpm run bundle-server && node scripts/copy-changelog.js && vsce package --no-dependencies --baseContentUrl https://github.com/jamiehodge/sclang-lsp/blob/master/editors/vscode/ --baseImagesUrl https://github.com/jamiehodge/sclang-lsp/raw/master/editors/vscode/",
     "watch": "tsc -watch -p ./",
     "test": "pnpm run compile && node --test out/test/*.test.js",
     "e2e": "pnpm run compile && node scripts/e2e-selection.js && node scripts/e2e-sclang.js"

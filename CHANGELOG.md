@@ -3,6 +3,12 @@
 Notable changes, newest first. Versions follow [semver](https://semver.org),
 with the usual pre-1.0 caveat that the minor number carries breaking changes.
 
+<!--
+Links here are absolute. This file is also the extension's changelog on the
+VS Code Marketplace and Open VSX, where a relative link has nothing to resolve
+against.
+-->
+
 ## Unreleased
 
 ### Added
@@ -14,7 +20,7 @@ with the usual pre-1.0 caveat that the minor number carries breaking changes.
 - **Ready for the extension stores.** Tagged releases can publish to the VS
   Code Marketplace and Open VSX by trusted publishing: no stored token, and
   each package's provenance checked before it is sent. Setup is in
-  [PUBLISHING.md](editors/vscode/PUBLISHING.md).
+  [PUBLISHING.md](https://github.com/jamiehodge/sclang-lsp/blob/master/editors/vscode/PUBLISHING.md).
 - **A dependency list inside the server binary**, recorded by cargo-auditable,
   so `cargo audit bin`, osv-scanner, Trivy and Grype can check an installed
   copy against new advisories.
@@ -28,7 +34,10 @@ with the usual pre-1.0 caveat that the minor number carries breaking changes.
   with pnpm, which refuses week-old releases, provenance downgrades, git and
   tarball sub-dependencies, and unreviewed install scripts. Dependabot proposes
   updates a week after they are published. Details in
-  [CONTRIBUTING.md](CONTRIBUTING.md#changing-a-workflow-or-a-dependency).
+  [CONTRIBUTING.md](https://github.com/jamiehodge/sclang-lsp/blob/master/CONTRIBUTING.md#changing-a-workflow-or-a-dependency).
+- **The extension's store page works.** Its README leads with installing from
+  the Marketplace and Open VSX, its links resolve there, and its Changelog tab
+  shows this file.
 - `url` 2.5.9, for RUSTSEC-2026-0592. The server never calls the affected
   `Url::origin()`, so no build was exposed.
 
@@ -600,7 +609,7 @@ oracle and none visible to any other.
   method definition, every sibling of the override. On a class name, its
   subclasses.
 
-- **A Claude Code plugin**, in [`editors/claude-code`](editors/claude-code).
+- **A Claude Code plugin**, in [`editors/claude-code`](https://github.com/jamiehodge/sclang-lsp/tree/master/editors/claude-code).
   Claude Code speaks LSP natively, so the plugin is a declaration and nothing
   else — no adapter, no MCP server, no code. The repository is its own
   marketplace: `/plugin marketplace add jamiehodge/sclang-lsp`.
@@ -669,7 +678,7 @@ nothing about its behaviour changed in that step.
   `.vsix` for `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64` and
   `win32-x64`. Previously the only way to get the extension was to build it.
 - An icon, and the Marketplace metadata that goes with it.
-- [CONTRIBUTING.md](CONTRIBUTING.md), issue forms and a pull request template.
+- [CONTRIBUTING.md](https://github.com/jamiehodge/sclang-lsp/blob/master/CONTRIBUTING.md), issue forms and a pull request template.
 - `repository`, `keywords`, `categories` and `rust-version` on the crates. The
   MSRV is 1.98, which is the toolchain CI already pins clippy to, so that job
   doubles as the check that it holds.
@@ -703,7 +712,7 @@ nothing about its behaviour changed in that step.
 
 - The READMEs are written for people wanting to use this rather than work on
   it. The derivation and the differential oracles moved to
-  [CONFORMANCE.md](CONFORMANCE.md), and the extension's build loop to
+  [CONFORMANCE.md](https://github.com/jamiehodge/sclang-lsp/blob/master/CONFORMANCE.md), and the extension's build loop to
   `editors/vscode/DEVELOPING.md`; nothing was dropped.
 - "It does not run anything" is now stated about the **server**, which is where
   the guarantee always lived and where `tests/no_sclang.rs` enforces it.

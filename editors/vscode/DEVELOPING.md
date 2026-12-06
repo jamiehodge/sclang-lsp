@@ -99,7 +99,14 @@ code --install-extension sclang-lsp-*.vsix
 into `server/` before calling `vsce`. Run it rather than `vsce package`
 directly: there is no `vscode:prepublish` script, because vsce runs that through
 npm, which the pin above rules out. Without the bundle, vsce refuses to
-package. An
+package.
+
+It also prepares the two files the stores show. The repository's
+`CHANGELOG.md` is copied in, since vsce reads a changelog only from this
+directory; git ignores the copy. The README's relative links, to files beside
+it here, are rewritten as absolute links into this directory on GitHub. The
+release workflow points them at the tag being released, so a store page links
+to the code it shipped. An
 installed extension lives in `~/.vscode/extensions` with no repository near it,
 so without the bundled copy there is nothing for it to find.
 
